@@ -1,0 +1,11 @@
+name = "guardarelafuturo-web"
+pages_build_output_dir = "public"
+compatibility_date = "2024-11-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "guardarelafuturo-db"
+database_id = "5fa8023d-ab05-4014-ae01-62a6a9e06f9f"
+
+[ai]
+binding = "AI"
