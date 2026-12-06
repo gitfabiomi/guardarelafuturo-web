@@ -1,3 +1,14 @@
+# Parghelia Civica – Guardare al Futuro
+
+Web app civica mobile-first a costo zero per notizie, post e segnalazioni anonime dei cittadini di Parghelia.
+
+## Stack Tecnico
+- **Hosting & API:** Cloudflare Pages + Pages Functions
+- **Database:** Cloudflare D1 (`guardarelafuturo-db`)
+- **Moderazione AI:** Cloudflare Workers AI (`@cf/meta/llama-3.1-8b-instruct`)
+- **Antispam senza cookie:** Cloudflare Turnstile
+- **Autenticazione Admin:** GitHub OAuth (`/admin.html`)
+
 guardarelafuturo-web/
 ├── public/
 │   ├── index.html          # Pagina principale (Notizie + Feed Post/Segnalazioni)
