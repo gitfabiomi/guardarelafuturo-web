@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Parghelia Civica – Guardare al Futuro</title>
+  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+  <style>
+    :root { --primary: #0f4c81; --bg: #f4f6f9; --card: #ffffff; --text: #1f2937; --muted: #6b7280; --border: #e5e7eb; }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding-bottom: 60px; }
+    header { background: var(--primary); color: #fff; padding: 16px; position: sticky; top: 0; z-index: 10; box-shadow: 0 2px 6px rgba(0,0,0,0.12); }
+    header h1 { margin: 0; font-size: 1.2rem; }
+    header p { margin: 4px 0 0; font-size: 0.85rem; opacity: 0.9; }
+    .tabs { display: flex; background: #fff; border-bottom: 1px solid var(--border); position: sticky; top: 68px; z-index: 9; }
+    .tab { flex: 1; padding: 12px; text-align: center; font-weight: 600; border: none; background: none; cursor: pointer; color: var(--muted); border-bottom: 3px solid transparent; }
+    .tab.active { color: var(--primary); border-bottom-color: var(--primary); }
+    main { max-width: 680px; margin: 16px auto; padding: 0 12px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px; margin-bottom: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04); }
+    .badge { display: inline-block; font-size: 0.75rem; font-weight: 600; padding: 2px 8px; border-radius: 99px; background: #e0f2fe; color: #0369a1; margin-bottom: 6px; }
+    .meta { font-size: 0.78rem; color: var(--muted); margin-bottom: 8px; }
+    h2 { margin: 4px 0 8px; font-size: 1.05rem; }
+    p { margin: 0 0 10px; line-height: 1.45; white-space: pre-line; }
+    .btn { background: var(--primary); color: #fff; border: none; padding: 10px 14px; border-radius: 8px; font-weight: 600; cursor: pointer; width: 100%; font-size: 0.95rem; }
+    .btn-sm { padding: 6px 10px; font-size: 0.82rem; width: auto; background: #eef2ff; color: var(--primary); }
+    input, select, textarea { width: 100%; padding: 10px; margin-bottom: 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.95rem; }
+    .commenti-box { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
+    .commento { background: #f9fafb; border-left: 3px solid var(--primary); padding: 8px 10px; border-radius: 6px; margin-bottom: 8px; font-size: 0.9rem; }
+    .hidden { display: none; }
+    .alert { padding: 10px; border-radius: 8px; margin-bottom: 12px; font-size: 0.9rem; background: #dcfce7; color: #166534; }
+    footer { text-align: center; font-size: 0.8rem; color: var(--muted); margin-top: 30px; }
+    footer a { color: var(--muted); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Parghelia Civica</h1>
+    <p>Spazio aperto e anonimo per i cittadini – Guardare al Futuro</p>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab active" onclick="mostraSezione('notizie', this)">Notizie</button>
+    <button class="tab" onclick="mostraSezione('piazza', this)">Piazza & Segnalazioni</button>
+  </nav>
+
+  <main>
+    <div id="esito-globale" class="alert hidden"></div>
+
+    <!-- SEZIONE 1: NOTIZIE -->
+    <section id="sez-notizie">
+      <div id="lista-notizie">Caricamento notizie...</div>
+    </section>
+
+    <!-- SEZIONE 2: PIAZZA / POST ANONIMI -->
+    <section id="sez-piazza" class="hidden">
+      <button class="btn" style="margin-bottom: 14px;" onclick="toggleFormPost()">+ Scrivi un post o una segnalazione anonima</button>
+
+      <div id="box-nuovo-post" class="card hidden">
+        <h2>Nuovo contributo anonimo</h2>
+        <p class="meta">Nessun dato personale, IP o email viene registrato. I messaggi vengono pubblicati dopo verifica di moderazione.</p>
+        <select id="post-categoria">
+          <option value="Acqua e Reti">Acqua e Reti</option>
+          <option value="Viabilità e Decoro">Viabilità e Decoro</option>
+          <option value="Ambiente e Rifiuti">Ambiente e Rifiuti</option>
+          <option value="Proposte e Idee">Proposte e Idee</option>
+          <option value="Segnalazione generica">Segnalazione generica</option>
+        </select>
+        <input type="text" id="post-titolo" placeholder="Titolo breve" maxlength="120" />
+        <textarea id="post-contenuto" rows="4" placeholder="Scrivi qui il tuo messaggio (evita nomi di privati cittadini, targhe o numeri di telefono)..."></textarea>
+        <label style="display:flex; align-items:center; gap:8px; font-size:0.88rem; margin-bottom:12px;">
+          <input type="checkbox" id="post-privato" style="width:auto; margin:0;" />
+          Invia solo in privato ai consiglieri (non pubblicare sul feed)
+        </label>
+        <div class="cf-turnstile" data-sitekey=0x4AAAAAAGjET3jVeKaGQS9m></div>
+        <button class="btn" style="margin-top:10px;" onclick="inviaPost()">Invia in anonimato</button>
+      </div>
+
+      <div id="lista-post">Caricamento messaggi...</div>
+    </section>
+
+    <footer>
+      <a href="/admin.html">Area Moderazione</a>
+    </footer>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>
