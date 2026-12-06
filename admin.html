@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Moderazione – Parghelia Civica</title>
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; background: #f4f6f9; color: #1f2937; padding: 16px; }
+    main { max-width: 720px; margin: 0 auto; }
+    .card { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 14px; margin-bottom: 14px; }
+    input, select, textarea { width: 100%; padding: 9px; margin-bottom: 10px; border: 1px solid #d1d5db; border-radius: 8px; }
+    .btn { padding: 8px 12px; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; color: #fff; background: #0f4c81; }
+    .btn-ok { background: #16a34a; }
+    .btn-no { background: #dc2626; }
+    .ai-note { background: #fef9c3; border: 1px solid #fde047; padding: 8px; border-radius: 6px; font-size: 0.85rem; margin-bottom: 8px; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Pannello Moderazione</h1>
+
+    <div id="login-box" class="card">
+      <p>Area riservata ai consiglieri autorizzati.</p>
+      <a href="/api/auth" class="btn" style="display:inline-block; text-decoration:none;">Accedi con GitHub</a>
+    </div>
+
+    <div id="admin-panel" class="hidden">
+      <p id="benvenuto" style="font-weight:600;"></p>
+
+      <div class="card">
+        <h2>Pubblica nuova Notizia</h2>
+        <select id="not-cat">
+          <option value="Comunicato">Comunicato</option>
+          <option value="Consiglio Comunale">Consiglio Comunale</option>
+          <option value="Servizi e Avvisi">Servizi e Avvisi</option>
+        </select>
+        <input type="text" id="not-titolo" placeholder="Titolo notizia" />
+        <textarea id="not-testo" rows="4" placeholder="Testo della notizia..."></textarea>
+        <label style="display:flex; align-items:center; gap:8px; margin-bottom:10px; font-size:0.9rem;">
+          <input type="checkbox" id="not-comm" checked style="width:auto; margin:0;" /> Abilita commenti dei cittadini
+        </label>
+        <button class="btn" onclick="pubblicaNotizia()">Pubblica Notizia</button>
+      </div>
+
+      <h2>Post in attesa di approvazione</h2>
+      <div id="coda-post"></div>
+
+      <h2>Commenti in attesa di approvazione</h2>
+      <div id="coda-commenti"></div>
+
+      <h2>Segnalazioni riservate (solo per voi)</h2>
+      <div id="coda-private"></div>
+    </div>
+  </main>
+
+  <script>
+    async function caricaAdmin() {
+      const res = await fetch("/api/admin");
+      if (res.status === 401) return;
+      const data = await res.json();
+      if (!data.ok) return;
+
+      document.getElementById("login-box").classList.add("hidden");
+      document.getElementById("admin-panel").classList.remove("hidden");
+      document.getElementById("benvenuto").textContent = `Connesso come @${data.admin} · Torna al sito: /`;
+
+      document.getElementById("coda-post").innerHTML = data.postInAttesa.length
+        ? data.postInAttesa.map(p => `
+          <div class="card">
+            <div class="ai-note"><strong>Analisi AI:</strong> ${p.esito_ai || "-"}</div>
+            <strong>[${p.categoria}] ${p.titolo}</strong> ${p.solo_privato ? "<em>(Segnalazione privata)</em>" : ""}
+            <textarea id="edit-post-${p.id}" rows="3" style="margin-top:8px;">${p.contenuto}</textarea>
+            <button class="btn btn-ok" onclick="modera('modera_post', ${p.id}, 'approvato')">Approva</button>
+            <button class="btn btn-no" onclick="modera('modera_post', ${p.id}, 'scartato')">Scarta</button>
+          </div>
+        `).join("")
+        : '<div class="card">Nessun post in attesa.</div>';
+
+      document.getElementById("coda-commenti").innerHTML = data.commentiInAttesa.length
+        ? data.commentiInAttesa.map(c => `
+          <div class="card">
+            <div class="ai-note"><strong>Analisi AI:</strong> ${c.esito_ai || "-"}</div>
+            <small>Su ${c.target_tipo} #${c.target_id}</small>
+            <textarea id="edit-comm-${c.id}" rows="2" style="margin-top:6px;">${c.contenuto}</textarea>
+            <button class="btn btn-ok" onclick="modera('modera_commento', ${c.id}, 'approvato')">Approva</button>
+            <button class="btn btn-no" onclick="modera('modera_commento', ${c.id}, 'scartato')">Scarta</button>
+          </div>
+        `).join("")
+        : '<div class="card">Nessun commento in attesa.</div>';
+
+      document.getElementById("coda-private").innerHTML = data.segnalazioniPrivate.length
+        ? data.segnalazioniPrivate.map(s => `
+          <div class="card">
+            <strong>[${s.categoria}] ${s.titolo}</strong>
+            <p style="white-space:pre-line;">${s.contenuto}</p>
+          </div>
+        `).join("")
+        : '<div class="card">Nessuna segnalazione privata.</div>';
+    }
+
+    async function pubblicaNotizia() {
+      const payload = {
+        azione: "nuova_notizia",
+        categoria: document.getElementById("not-cat").value,
+        titolo: document.getElementById("not-titolo").value,
+        contenuto: document.getElementById("not-testo").value,
+        commenti_abilitati: document.getElementById("not-comm").checked
+      };
+      const res = await fetch("/api/admin", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+      if ((await res.json()).ok) {
+        alert("Notizia pubblicata!");
+        document.getElementById("not-titolo").value = "";
+        document.getElementById("not-testo").value = "";
+      }
+    }
+
+    async function modera(azione, id, stato) {
+      const campo = azione === "modera_post" ? `edit-post-${id}` : `edit-comm-${id}`;
+      const contenuto = document.getElementById(campo).value;
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ azione, id, stato, contenuto })
+      });
+      if ((await res.json()).ok) caricaAdmin();
+    }
+
+    caricaAdmin();
+  </script>
+</body>
+</html>
