@@ -137,4 +137,80 @@ async function inviaCommento(target_tipo, target_id) {
   }
 }
 
+// ==========================================
+// WIDGET CHAT FLOTTANTE IN BASSO A DESTRA
+// ==========================================
+(() => {
+  const toggleBtn = document.getElementById("gaf-chat-toggle");
+  const closeBtn = document.getElementById("gaf-chat-close");
+  const panel = document.getElementById("gaf-chat-panel");
+  const form = document.getElementById("gaf-chat-form");
+  const input = document.getElementById("gaf-chat-input");
+  const messagesBox = document.getElementById("gaf-chat-messages");
+  if (!toggleBtn || !panel || !form || !input || !messagesBox) return;
+
+  const history = [];
+
+  function formatSafeText(text) {
+    const escaped = escapeHtml(text);
+    return escaped.replace(
+      /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
+      '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>'
+    );
+  }
+
+  function appendMessage(role, text, isHtml = false) {
+    const div = document.createElement("div");
+    div.className = `gaf-msg ${role === "user" ? "gaf-msg-user" : "gaf-msg-bot"}`;
+    if (isHtml) {
+      div.innerHTML = formatSafeText(text);
+    } else {
+      div.textContent = text;
+    }
+    messagesBox.appendChild(div);
+    messagesBox.scrollTop = messagesBox.scrollHeight;
+    return div;
+  }
+
+  toggleBtn.addEventListener("click", () => {
+    const isOpen = !panel.hidden;
+    panel.hidden = isOpen;
+    toggleBtn.setAttribute("aria-expanded", String(!isOpen));
+    if (!isOpen) input.focus();
+  });
+
+  closeBtn?.addEventListener("click", () => {
+    panel.hidden = true;
+    toggleBtn.setAttribute("aria-expanded", "false");
+  });
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const text = input.value.trim();
+    if (!text) return;
+
+    input.value = "";
+    appendMessage("user", text);
+    const loadingEl = appendMessage("bot", "Sto cercando nell'archivio...");
+
+    try {
+      const res = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: text, history })
+      });
+      const data = await res.json();
+      const reply = data?.reply || data?.errore || "Nessuna risposta disponibile.";
+
+      loadingEl.innerHTML = formatSafeText(reply);
+      if (data?.ok && data?.reply) {
+        history.push({ role: "user", content: text }, { role: "assistant", content: reply });
+        if (history.length > 8) history.splice(0, history.length - 8);
+      }
+    } catch {
+      loadingEl.textContent = "Errore di connessione con il server.";
+    }
+  });
+})();
+
 caricaContenuti();
