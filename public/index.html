@@ -245,7 +245,7 @@
     }
 
     .gruppo-box {
-      margin-top: 32px;
+      margin-top: 24px;
       text-align: center;
       border-top: 3px solid var(--accent);
     }
@@ -310,9 +310,22 @@
   <main>
     <div id="esito-globale" class="alert hidden"></div>
 
-    <!-- SEZIONE 1: NOTIZIE -->
+    <!-- SEZIONE 1: NOTIZIE + FACEBOOK -->
     <section id="sez-notizie">
       <div id="lista-notizie">Caricamento notizie...</div>
+
+      <!-- ULTIMI POST FACEBOOK -->
+      <div class="card gruppo-box">
+        <div class="fb-wrap">
+          <iframe
+            src="https://www.facebook.com/plugins/page.php?href=https%3A%2F%2Fwww.facebook.com%2Fguardarealfuturo2023%2F&tabs=timeline&width=500&height=850&small_header=true&adapt_container_width=true&hide_cover=true&show_facepile=false"
+            scrolling="yes"
+            frameborder="0"
+            allowfullscreen="true"
+            allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share">
+          </iframe>
+        </div>
+      </div>
     </section>
 
     <!-- SEZIONE 2: PIAZZA / POST ANONIMI -->
@@ -340,19 +353,6 @@
       </div>
 
       <div id="lista-post">Caricamento messaggi...</div>
-    </section>
-
-    <!-- ULTIMI POST FACEBOOK -->
-    <section class="card gruppo-box">
-      <div class="fb-wrap">
-        <iframe
-          src="https://www.facebook.com/plugins/page.php?href=https%3A%2F%2Fwww.facebook.com%2Fguardarealfuturo2023%2F&tabs=timeline&width=500&height=850&small_header=true&adapt_container_width=true&hide_cover=true&show_facepile=false"
-          scrolling="yes"
-          frameborder="0"
-          allowfullscreen="true"
-          allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share">
-        </iframe>
-      </div>
     </section>
 
     <footer>
