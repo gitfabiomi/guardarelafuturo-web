@@ -215,6 +215,14 @@
       border-color: var(--primary);
     }
 
+    .foto-label {
+      display: block;
+      font-size: 0.86rem;
+      font-weight: 600;
+      color: var(--primary);
+      margin-bottom: 4px;
+    }
+
     .commenti-box {
       margin-top: 12px;
       padding-top: 10px;
@@ -344,6 +352,8 @@
         </select>
         <input type="text" id="post-titolo" placeholder="Titolo breve" maxlength="120" />
         <textarea id="post-contenuto" rows="4" placeholder="Scrivi qui il tuo messaggio (evita nomi di privati cittadini, targhe o numeri di telefono)..."></textarea>
+        <label for="post-foto" class="foto-label">Allega una foto (opzionale – JPG, PNG, WebP, max 4 MB)</label>
+        <input type="file" id="post-foto" accept="image/jpeg,image/png,image/webp" />
         <label style="display:flex; align-items:center; gap:8px; font-size:0.88rem; margin-bottom:12px;">
           <input type="checkbox" id="post-privato" style="width:auto; margin:0;" />
           Invia solo in privato ai consiglieri (non pubblicare sul feed)
