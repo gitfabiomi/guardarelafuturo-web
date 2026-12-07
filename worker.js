@@ -12,12 +12,34 @@ function validaSegretoSessione(env) {
   return segreto;
 }
 
-function richiestaEntroLimiteBytes(request, maxBytes) {
+function headerContentLengthEntroLimite(request, maxBytes) {
   const lenHeader = request.headers.get("Content-Length");
   if (!lenHeader) return true;
   const len = Number(lenHeader);
   if (!Number.isFinite(len) || len < 0) return false;
   return len <= maxBytes;
+}
+
+async function leggiBufferEntroLimite(request, maxBytes) {
+  if (!headerContentLengthEntroLimite(request, maxBytes)) {
+    return { ok: false, status: 413, errore: "Richiesta troppo grande." };
+  }
+  const buf = await request.arrayBuffer();
+  if (buf.byteLength > maxBytes) {
+    return { ok: false, status: 413, errore: "Richiesta troppo grande." };
+  }
+  return { ok: true, buffer: buf };
+}
+
+async function leggiJsonEntroLimite(request, maxBytes = MAX_JSON_BODY_BYTES) {
+  const res = await leggiBufferEntroLimite(request, maxBytes);
+  if (!res.ok) return res;
+  try {
+    const testo = new TextDecoder().decode(res.buffer);
+    return { ok: true, data: JSON.parse(testo) };
+  } catch {
+    return { ok: false, status: 400, errore: "Richiesta JSON non valida." };
+  }
 }
 
 async function firma(testo, segreto) {
@@ -289,7 +311,6 @@ async function handleContenutiGet(env) {
 
 async function handleFotoGet(request, url, env) {
   try {
-    // Sicurezza: le foto allegate alle segnalazioni sono riservate ai consiglieri autenticati
     const sessione = await verificaAdmin(request, env);
     if (!sessione) {
       return new Response("Non autorizzato", { status: 401 });
@@ -331,12 +352,10 @@ const MAX_FOTO_BYTES = 4 * 1024 * 1024; // 4 MB
 function rilevaTipoImmagineReale(bytes) {
   if (!bytes || bytes.length < 12) return null;
 
-  // JPEG: FF D8 FF
   if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
     return "image/jpeg";
   }
 
-  // PNG: 89 50 4E 47 0D 0A 1A 0A
   if (
     bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47 &&
     bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a
@@ -344,7 +363,6 @@ function rilevaTipoImmagineReale(bytes) {
     return "image/png";
   }
 
-  // WebP: "RIFF" .... "WEBP"
   if (
     bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
     bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50
@@ -355,7 +373,6 @@ function rilevaTipoImmagineReale(bytes) {
   return null;
 }
 
-// Rimuove i segmenti APP1 (EXIF/GPS/XMP) dai file JPEG prima del salvataggio
 function rimuoviExifJpeg(arrayBuffer) {
   const bytes = new Uint8Array(arrayBuffer);
   if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) {
@@ -369,14 +386,12 @@ function rimuoviExifJpeg(arrayBuffer) {
     if (bytes[pos] !== 0xff) break;
     const marker = bytes[pos + 1];
 
-    // SOS (Start of Scan) o EOI: copia tutto il resto fino alla fine
     if (marker === 0xda || marker === 0xd9) {
       chunks.push(bytes.slice(pos));
       pos = bytes.length;
       break;
     }
 
-    // Marker senza payload (RSTn, TEM)
     if ((marker >= 0xd0 && marker <= 0xd7) || marker === 0x01) {
       chunks.push(bytes.slice(pos, pos + 2));
       pos += 2;
@@ -386,7 +401,6 @@ function rimuoviExifJpeg(arrayBuffer) {
     const segLen = (bytes[pos + 2] << 8) | bytes[pos + 3];
     if (segLen < 2 || pos + 2 + segLen > bytes.length) break;
 
-    // Salta APP1 (0xE1: EXIF/GPS/XMP) e COM (0xFE: commenti)
     if (marker !== 0xe1 && marker !== 0xfe) {
       chunks.push(bytes.slice(pos, pos + 2 + segLen));
     }
@@ -410,11 +424,9 @@ async function handleInviaPost(request, env) {
     const isMultipart = contentType.includes("multipart/form-data");
     const limiteBytes = isMultipart ? MAX_MULTIPART_BODY_BYTES : MAX_JSON_BODY_BYTES;
 
-    if (!richiestaEntroLimiteBytes(request, limiteBytes)) {
-      return Response.json(
-        { ok: false, errore: "Richiesta troppo grande." },
-        { status: 413 }
-      );
+    const rawReq = await leggiBufferEntroLimite(request, limiteBytes);
+    if (!rawReq.ok) {
+      return Response.json({ ok: false, errore: rawReq.errore }, { status: rawReq.status });
     }
 
     let body = {};
@@ -423,7 +435,12 @@ async function handleInviaPost(request, env) {
     let mimeRealeFoto = null;
 
     if (isMultipart) {
-      const form = await request.formData();
+      const wrappedReq = new Request(request.url, {
+        method: request.method,
+        headers: request.headers,
+        body: rawReq.buffer
+      });
+      const form = await wrappedReq.formData();
       body = {
         tipo: form.get("tipo"),
         token_turnstile: form.get("token_turnstile"),
@@ -438,11 +455,14 @@ async function handleInviaPost(request, env) {
         fileFoto = candidato;
       }
     } else {
-      body = await request.json();
+      try {
+        body = JSON.parse(new TextDecoder().decode(rawReq.buffer));
+      } catch {
+        return Response.json({ ok: false, errore: "Richiesta JSON non valida." }, { status: 400 });
+      }
     }
 
     const { tipo, token_turnstile, categoria, titolo, contenuto, target_tipo, target_id } = body;
-    // Sicurezza: tutte le segnalazioni dal portale pubblico sono forzate come riservate
     const soloPrivatoForzato = true;
 
     if (!contenuto || String(contenuto).trim().length < 5) {
@@ -531,6 +551,9 @@ Rispondi SOLO con un JSON valido con queste 5 chiavi:
         const matchJson = rawText.match(/\{[\s\S]*\}/);
         if (matchJson) {
           const analisi = JSON.parse(matchJson[0]);
+          if (analisi.blocca) {
+            statoIniziale = "scartato";
+          }
           if (analisi.dati_personali) {
             if (analisi.titolo_pulito && titoloFinale) {
               titoloFinale = String(analisi.titolo_pulito).trim().slice(0, 150);
@@ -775,8 +798,9 @@ async function handleChatPost(request, env) {
       return Response.json({ ok: false, errore: "Origine richiesta non autorizzata." }, { status: 403 });
     }
 
-    if (!richiestaEntroLimiteBytes(request, MAX_JSON_BODY_BYTES)) {
-      return Response.json({ ok: false, errore: "Richiesta troppo grande." }, { status: 413 });
+    const parsedJson = await leggiJsonEntroLimite(request, MAX_JSON_BODY_BYTES);
+    if (!parsedJson.ok) {
+      return Response.json({ ok: false, errore: parsedJson.errore }, { status: parsedJson.status });
     }
 
     const consentito = await verificaRateLimitChat(request);
@@ -795,17 +819,12 @@ async function handleChatPost(request, env) {
       return Response.json({ ok: false, errore: "Database D1 non configurato." }, { status: 503 });
     }
 
-    const body = await request.json().catch(() => null);
-    if (!body) {
-      return Response.json({ ok: false, errore: "Richiesta JSON non valida." }, { status: 400 });
-    }
-
+    const body = parsedJson.data;
     const messaggio = String(body.message || "").trim().slice(0, 600);
     if (!messaggio) {
       return Response.json({ ok: false, errore: "Inserisci una domanda." }, { status: 400 });
     }
 
-    // Blocco deterministico per richieste di segnalazione / disservizio operativo
     if (haIntentoSegnalazione(messaggio)) {
       return Response.json({
         ok: true,
@@ -814,7 +833,6 @@ async function handleChatPost(request, env) {
       });
     }
 
-    // Blocco deterministico per richieste di racconti / romanzatura
     if (chiedeRomanzatura(messaggio)) {
       return Response.json({
         ok: true,
@@ -904,7 +922,6 @@ async function handleAuthGet(request, env) {
     });
   }
 
-  // Verifica anti-CSRF sul parametro state di ritorno da GitHub
   const stateValido = await verificaCookieOauthState(request, state, env);
   if (!stateValido) {
     return new Response("Parametro OAuth state non valido o scaduto. Riprova l'accesso.", { status: 403 });
@@ -962,8 +979,9 @@ async function handleLoginPost(request, env) {
       return Response.json({ ok: false, errore: "Origine richiesta non autorizzata." }, { status: 403 });
     }
 
-    if (!richiestaEntroLimiteBytes(request, MAX_JSON_BODY_BYTES)) {
-      return Response.json({ ok: false, errore: "Richiesta troppo grande." }, { status: 413 });
+    const parsedJson = await leggiJsonEntroLimite(request, MAX_JSON_BODY_BYTES);
+    if (!parsedJson.ok) {
+      return Response.json({ ok: false, errore: parsedJson.errore }, { status: parsedJson.status });
     }
 
     const consentito = await verificaRateLimitLogin(request);
@@ -974,7 +992,7 @@ async function handleLoginPost(request, env) {
       );
     }
 
-    const body = await request.json().catch(() => null);
+    const body = parsedJson.data;
     const username = String(body?.username || "").trim();
     const password = String(body?.password || "");
     const totp = String(body?.totp || "").trim();
@@ -990,7 +1008,6 @@ async function handleLoginPost(request, env) {
       return Response.json({ ok: false, errore: "Credenziali non valide." }, { status: 401 });
     }
 
-    // Sicurezza fail-closed: TOTP obbligatorio per tutti gli account locali
     if (!utente.totp_secret || utente.totp_secret.length < 16) {
       return Response.json(
         { ok: false, errore: "Account non abilitato: configurazione TOTP mancante o non valida." },
@@ -1037,7 +1054,14 @@ function handleLogoutPost(request) {
 // ==========================================
 // 5. API ADMIN PROTETTA: GET & POST /api/admin
 // ==========================================
-const STATI_AMMESSI = new Set(["in_attesa", "approvato", "nascosto", "scartato"]);
+const STATI_AMMESSI = new Set([
+  "in_attesa",
+  "approvato",
+  "nascosto",
+  "scartato",
+  "esaminata",
+  "archiviata"
+]);
 
 async function handleAdminGet(request, env) {
   const sessione = await verificaAdmin(request, env);
@@ -1060,7 +1084,7 @@ async function handleAdminGet(request, env) {
   ).all();
 
   const segnalazioniPrivate = await env.DB.prepare(
-    "SELECT id, categoria, titolo, contenuto, foto_key, solo_privato, stato, esito_ai, creato_il FROM post WHERE solo_privato = 1 AND stato != 'scartato' ORDER BY creato_il DESC LIMIT 50"
+    "SELECT id, categoria, titolo, contenuto, foto_key, solo_privato, stato, esito_ai, creato_il FROM post WHERE solo_privato = 1 AND stato NOT IN ('scartato', 'archiviata') ORDER BY creato_il DESC LIMIT 50"
   ).all();
 
   return Response.json({
@@ -1080,14 +1104,15 @@ async function handleAdminPost(request, env) {
     return Response.json({ ok: false, errore: "Origine richiesta non autorizzata (CSRF)." }, { status: 403 });
   }
 
-  if (!richiestaEntroLimiteBytes(request, MAX_JSON_BODY_BYTES)) {
-    return Response.json({ ok: false, errore: "Richiesta troppo grande." }, { status: 413 });
+  const parsedJson = await leggiJsonEntroLimite(request, MAX_JSON_BODY_BYTES);
+  if (!parsedJson.ok) {
+    return Response.json({ ok: false, errore: parsedJson.errore }, { status: parsedJson.status });
   }
 
   const sessione = await verificaAdmin(request, env);
   if (!sessione) return Response.json({ ok: false, errore: "Non autorizzato" }, { status: 401 });
 
-  const body = await request.json();
+  const body = parsedJson.data;
   const { azione } = body;
 
   if (azione === "nuova_notizia") {
