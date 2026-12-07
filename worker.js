@@ -685,11 +685,11 @@ async function handleAdminGet(request, env) {
   ).all();
 
   const postInAttesa = await env.DB.prepare(
-    "SELECT id, categoria, titolo, contenuto, foto_key, solo_privato, esito_ai, creato_il FROM post WHERE stato = 'in_attesa' ORDER BY creato_il ASC"
+    "SELECT id, categoria, titolo, contenuto, foto_key, solo_privato, stato, esito_ai, creato_il FROM post WHERE stato = 'in_attesa' ORDER BY creato_il ASC"
   ).all();
 
   const postGestiti = await env.DB.prepare(
-    "SELECT id, categoria, titolo, contenuto, foto_key, stato, creato_il FROM post WHERE solo_privato = 0 AND stato IN ('approvato', 'nascosto') ORDER BY creato_il DESC LIMIT 50"
+    "SELECT id, categoria, titolo, contenuto, foto_key, solo_privato, stato, esito_ai, creato_il FROM post WHERE solo_privato = 0 AND stato IN ('approvato', 'nascosto') ORDER BY creato_il DESC LIMIT 50"
   ).all();
 
   const commentiInAttesa = await env.DB.prepare(
@@ -697,7 +697,7 @@ async function handleAdminGet(request, env) {
   ).all();
 
   const segnalazioniPrivate = await env.DB.prepare(
-    "SELECT id, categoria, titolo, contenuto, foto_key, creato_il FROM post WHERE solo_privato = 1 AND stato != 'scartato' ORDER BY creato_il DESC LIMIT 50"
+    "SELECT id, categoria, titolo, contenuto, foto_key, solo_privato, stato, esito_ai, creato_il FROM post WHERE solo_privato = 1 AND stato != 'scartato' ORDER BY creato_il DESC LIMIT 50"
   ).all();
 
   return Response.json({
