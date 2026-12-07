@@ -229,17 +229,19 @@ async function verificaTotp(secretBase32, codiceUtente) {
   }
 }
 
-async function verificaRateLimitLogin(request) {
+async function verificaRateLimitFinestra(request, bucket, maxRichieste) {
   try {
     const ip = request.headers.get("CF-Connecting-IP") || "anon";
     const finestraMinuto = Math.floor(Date.now() / 60000);
-    const cacheKey = new Request(`https://rate-limit.internal/login/${encodeURIComponent(ip)}/${finestraMinuto}`);
+    const cacheKey = new Request(
+      `https://rate-limit.internal/${encodeURIComponent(bucket)}/${encodeURIComponent(ip)}/${finestraMinuto}`
+    );
     const cache = caches.default;
 
     const cached = await cache.match(cacheKey);
     const conteggio = cached ? Number(await cached.text()) : 0;
 
-    if (conteggio >= 6) {
+    if (conteggio >= maxRichieste) {
       return false;
     }
 
@@ -253,6 +255,14 @@ async function verificaRateLimitLogin(request) {
   } catch {
     return false;
   }
+}
+
+async function verificaRateLimitLogin(request) {
+  return verificaRateLimitFinestra(request, "login", 6);
+}
+
+async function verificaRateLimitInvio(request) {
+  return verificaRateLimitFinestra(request, "invia", 10);
 }
 
 async function verificaAdmin(request, env) {
@@ -446,8 +456,49 @@ function rimuoviExifJpeg(arrayBuffer) {
   return out.buffer;
 }
 
+async function verificaTargetCommento(env, targetTipo, targetIdRaw) {
+  const tipo = String(targetTipo || "").trim();
+  const id = Number(targetIdRaw);
+  if (!["notizia", "post"].includes(tipo) || !Number.isInteger(id) || id <= 0) {
+    return { ok: false, errore: "Riferimento commento non valido." };
+  }
+
+  if (tipo === "notizia") {
+    const notizia = await env.DB.prepare(
+      "SELECT id, IFNULL(commenti_abilitati, 1) AS commenti_abilitati FROM notizie WHERE id = ? AND IFNULL(visibile, 1) = 1"
+    )
+      .bind(id)
+      .first();
+    if (!notizia) {
+      return { ok: false, errore: "Notizia di riferimento non trovata." };
+    }
+    if (Number(notizia.commenti_abilitati) !== 1) {
+      return { ok: false, errore: "I commenti sono disabilitati per questa notizia." };
+    }
+    return { ok: true, tipo, id };
+  }
+
+  const post = await env.DB.prepare(
+    "SELECT id FROM post WHERE id = ? AND stato = 'approvato' AND solo_privato = 0"
+  )
+    .bind(id)
+    .first();
+  if (!post) {
+    return { ok: false, errore: "Contenuto di riferimento non trovato." };
+  }
+  return { ok: true, tipo, id };
+}
+
 async function handleInviaPost(request, env) {
   try {
+    const consentito = await verificaRateLimitInvio(request);
+    if (!consentito) {
+      return Response.json(
+        { ok: false, errore: "Hai inviato troppe richieste in poco tempo. Attendi un minuto e riprova." },
+        { status: 429 }
+      );
+    }
+
     const contentType = request.headers.get("Content-Type") || "";
     const isMultipart = contentType.includes("multipart/form-data");
     const limiteBytes = isMultipart ? MAX_MULTIPART_BODY_BYTES : MAX_JSON_BODY_BYTES;
@@ -493,6 +544,10 @@ async function handleInviaPost(request, env) {
     const { tipo, token_turnstile, categoria, titolo, contenuto, target_tipo, target_id } = body;
     const soloPrivatoForzato = true;
 
+    if (tipo !== "post" && tipo !== "commento") {
+      return Response.json({ ok: false, errore: "Tipo di richiesta non valido." }, { status: 400 });
+    }
+
     if (!contenuto || String(contenuto).trim().length < 5) {
       return Response.json({ ok: false, errore: "Il testo è troppo corto." }, { status: 400 });
     }
@@ -501,6 +556,14 @@ async function handleInviaPost(request, env) {
     }
     if (titolo && String(titolo).trim().length > 150) {
       return Response.json({ ok: false, errore: "Il titolo supera il limite massimo di 150 caratteri." }, { status: 400 });
+    }
+
+    let targetCommentoValidato = null;
+    if (tipo === "commento") {
+      targetCommentoValidato = await verificaTargetCommento(env, target_tipo, target_id);
+      if (!targetCommentoValidato.ok) {
+        return Response.json({ ok: false, errore: targetCommentoValidato.errore }, { status: 400 });
+      }
     }
 
     if (fileFoto) {
@@ -553,6 +616,7 @@ Rispondi SOLO con un JSON valido con queste 5 chiavi:
 - "testo_pulito": stringa (il testo originale, sostituendo eventuali nomi di privati/targhe/telefoni con "[dato oscurato]")
 - "sintesi": stringa (breve nota di max 15 parole per l'amministratore)`;
 
+    // Mantiene "in_attesa" anche quando blocca=true così la segnalazione resta visibile e recuperabile in dashboard
     let statoIniziale = "in_attesa";
     let esitoAi = "Da verificare manualmente";
     let titoloFinale = titolo ? String(titolo).trim() : "";
@@ -577,9 +641,6 @@ Rispondi SOLO con un JSON valido con queste 5 chiavi:
         const matchJson = rawText.match(/\{[\s\S]*\}/);
         if (matchJson) {
           const analisi = JSON.parse(matchJson[0]);
-          if (analisi.blocca) {
-            statoIniziale = "scartato";
-          }
           if (analisi.dati_personali) {
             if (analisi.titolo_pulito && titoloFinale) {
               titoloFinale = String(analisi.titolo_pulito).trim().slice(0, 150);
@@ -635,23 +696,23 @@ Rispondi SOLO con un JSON valido con queste 5 chiavi:
       });
     }
 
-    if (tipo === "commento") {
-      if (!target_tipo || !target_id) {
-        return Response.json({ ok: false, errore: "Riferimento commento mancante." }, { status: 400 });
-      }
-      await env.DB.prepare(
-        "INSERT INTO commenti (target_tipo, target_id, contenuto, stato, esito_ai, creato_il) VALUES (?, ?, ?, ?, ?, ?)"
+    await env.DB.prepare(
+      "INSERT INTO commenti (target_tipo, target_id, contenuto, stato, esito_ai, creato_il) VALUES (?, ?, ?, ?, ?, ?)"
+    )
+      .bind(
+        targetCommentoValidato.tipo,
+        targetCommentoValidato.id,
+        testoFinale,
+        statoIniziale,
+        esitoAi,
+        adesso
       )
-        .bind(target_tipo, Number(target_id), testoFinale, statoIniziale, esitoAi, adesso)
-        .run();
+      .run();
 
-      return Response.json({
-        ok: true,
-        messaggio: "Commento inviato! Sarà pubblicato dopo la verifica di moderazione."
-      });
-    }
-
-    return Response.json({ ok: false, errore: "Tipo di richiesta non valido." }, { status: 400 });
+    return Response.json({
+      ok: true,
+      messaggio: "Commento inviato! Sarà pubblicato dopo la verifica di moderazione."
+    });
   } catch (err) {
     return Response.json({ ok: false, errore: "Errore server: " + err.message }, { status: 500 });
   }
@@ -793,29 +854,7 @@ function selezionaDocumentiRilevanti(docs, domanda, maxCaratteri = 24000) {
 }
 
 async function verificaRateLimitChat(request) {
-  try {
-    const ip = request.headers.get("CF-Connecting-IP") || "anon";
-    const finestraMinuto = Math.floor(Date.now() / 60000);
-    const cacheKey = new Request(`https://rate-limit.internal/chat/${encodeURIComponent(ip)}/${finestraMinuto}`);
-    const cache = caches.default;
-
-    const cached = await cache.match(cacheKey);
-    const conteggio = cached ? Number(await cached.text()) : 0;
-
-    if (conteggio >= 12) {
-      return false;
-    }
-
-    await cache.put(
-      cacheKey,
-      new Response(String(conteggio + 1), {
-        headers: { "Cache-Control": "public, max-age=65" }
-      })
-    );
-    return true;
-  } catch {
-    return false;
-  }
+  return verificaRateLimitFinestra(request, "chat", 12);
 }
 
 async function handleChatPost(request, env) {
