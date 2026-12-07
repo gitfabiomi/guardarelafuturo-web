@@ -16,13 +16,16 @@
     .btn-warn { background: #d97706; }
     .btn-sec { background: #4b5563; }
     .ai-note { background: #fef9c3; border: 1px solid #fde047; padding: 8px 10px; border-radius: 6px; font-size: 0.85rem; margin-bottom: 10px; }
+    .ai-note-bloccato { background: #fee2e2; border: 1px solid #fca5a5; color: #991b1b; }
     .meta-line { font-size: 0.8rem; color: #6b7280; margin-top: 4px; }
+    .topbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
     .notizia-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
     .nascosta { opacity: 0.78; background: #f9fafb; }
     .tag { display: inline-block; font-size: 0.75rem; font-weight: 600; padding: 2px 8px; border-radius: 99px; margin-left: 6px; }
     .tag-vis { background: #dcfce7; color: #166534; }
     .tag-nas { background: #e5e7eb; color: #374151; }
     .tag-nuova { background: #dbeafe; color: #1e40af; }
+    .tag-ai { background: #fee2e2; color: #991b1b; }
     .foto-anteprima { width: 100%; max-height: 300px; object-fit: contain; background: #f8fafc; border-radius: 8px; margin: 8px 0 6px; border: 1px solid #e5e7eb; }
     .foto-link { display: inline-block; font-size: 0.82rem; color: #1b2f5c; font-weight: 600; margin-bottom: 8px; text-decoration: none; }
     .foto-link:hover { text-decoration: underline; }
@@ -49,13 +52,19 @@
     </div>
 
     <div id="admin-panel" class="hidden">
-      <p id="benvenuto" style="font-weight:600;"></p>
+      <div class="topbar">
+        <p id="benvenuto" style="font-weight:600; margin:0;"></p>
+        <button type="button" class="btn btn-sec" onclick="logoutAdmin()">Esci</button>
+      </div>
 
       <h2>Segnalazioni riservate da esaminare</h2>
       <div id="coda-riservate-nuove"></div>
 
       <h2>Segnalazioni riservate esaminate / archiviate</h2>
       <div id="coda-riservate-archivio"></div>
+
+      <h2>Commenti in attesa di moderazione</h2>
+      <div id="coda-commenti-nuovi"></div>
 
       <div class="card" style="margin-top: 24px;">
         <h2>Pubblica nuova Notizia</h2>
@@ -91,6 +100,10 @@
       if (!iso) return "";
       const d = new Date(iso);
       return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleString("it-IT");
+    }
+
+    function isBloccatoAi(esitoAi) {
+      return String(esitoAi || "").includes("[BLOCCATO AI]");
     }
 
     function renderFotoAdmin(fotoKey, titolo) {
@@ -139,9 +152,22 @@
       caricaAdmin();
     }
 
+    async function logoutAdmin() {
+      await fetch("/api/logout", { method: "POST" }).catch(() => null);
+      document.getElementById("admin-panel").classList.add("hidden");
+      document.getElementById("login-box").classList.remove("hidden");
+      document.getElementById("login-pass").value = "";
+      document.getElementById("login-totp").value = "";
+      document.getElementById("login-errore").textContent = "";
+    }
+
     async function caricaAdmin() {
       const res = await fetch("/api/admin");
-      if (res.status === 401) return;
+      if (res.status === 401) {
+        document.getElementById("admin-panel").classList.add("hidden");
+        document.getElementById("login-box").classList.remove("hidden");
+        return;
+      }
       const data = await res.json();
       if (!data.ok) return;
 
@@ -156,18 +182,22 @@
       document.getElementById("coda-riservate-nuove").innerHTML = nuove.length
         ? nuove.map(s => {
             const id = Number(s.id);
+            const bloccato = isBloccatoAi(s.esito_ai);
+            const badge = bloccato
+              ? '<span class="tag tag-ai">Bloccata da AI</span>'
+              : '<span class="tag tag-nuova">Da esaminare</span>';
             return `
               <div class="card">
-                <div class="ai-note"><strong>Analisi AI:</strong> ${esc(s.esito_ai || "Non disponibile")}</div>
+                <div class="ai-note ${bloccato ? "ai-note-bloccato" : ""}"><strong>Analisi AI:</strong> ${esc(s.esito_ai || "Non disponibile")}</div>
                 <div>
                   <strong>[${esc(s.categoria || "Segnalazione")}] ${esc(s.titolo)}</strong>
-                  <span class="tag tag-nuova">Da esaminare</span>
+                  ${badge}
                 </div>
                 <div class="meta-line">Ricevuta il: ${esc(formatData(s.creato_il))} · ID #${id}</div>
                 <textarea id="edit-ris-${id}" rows="3" style="margin-top:10px;">${esc(s.contenuto)}</textarea>
                 ${renderFotoAdmin(s.foto_key, s.titolo)}
                 <div class="actions">
-                  <button class="btn btn-ok" onclick="salvaStatoRiservata(${id}, 'esaminata')">Segna come esaminata</button>
+                  <button class="btn btn-ok" onclick="salvaStatoRiservata(${id}, 'esaminata')">${bloccato ? "Recupera ed esamina" : "Segna come esaminata"}</button>
                   <button class="btn btn-warn" onclick="salvaStatoRiservata(${id}, 'archiviata')">Archivia</button>
                   <button class="btn btn-no" onclick="eliminaPost(${id})">Elimina definitivamente</button>
                 </div>
@@ -198,6 +228,25 @@
           }).join("")
         : '<div class="card">Nessuna segnalazione esaminata o archiviata.</div>';
 
+      const commenti = data.commentiInAttesa || [];
+      document.getElementById("coda-commenti-nuovi").innerHTML = commenti.length
+        ? commenti.map(c => {
+            const id = Number(c.id);
+            const bloccato = isBloccatoAi(c.esito_ai);
+            return `
+              <div class="card">
+                <div class="ai-note ${bloccato ? "ai-note-bloccato" : ""}"><strong>Analisi AI:</strong> ${esc(c.esito_ai || "Non disponibile")}</div>
+                <div class="meta-line">Su ${esc(c.target_tipo)} #${Number(c.target_id)} · Ricevuto il: ${esc(formatData(c.creato_il))} · ID #${id}</div>
+                <textarea id="edit-comm-${id}" rows="2" style="margin-top:8px;">${esc(c.contenuto)}</textarea>
+                <div class="actions">
+                  <button class="btn btn-ok" onclick="moderaCommento(${id}, 'approvato')">Approva</button>
+                  <button class="btn btn-no" onclick="moderaCommento(${id}, 'scartato')">Scarta</button>
+                </div>
+              </div>
+            `;
+          }).join("")
+        : '<div class="card">Nessun commento in attesa di moderazione.</div>';
+
       const notizie = data.notizie || [];
       document.getElementById("lista-notizie-admin").innerHTML = notizie.length
         ? notizie.map(n => {
@@ -227,6 +276,17 @@
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ azione: "modera_post", id, stato, contenuto })
+      });
+      if ((await res.json()).ok) caricaAdmin();
+    }
+
+    async function moderaCommento(id, stato) {
+      const textarea = document.getElementById(`edit-comm-${id}`);
+      const contenuto = textarea ? textarea.value : "";
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ azione: "modera_commento", id, stato, contenuto })
       });
       if ((await res.json()).ok) caricaAdmin();
     }
