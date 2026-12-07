@@ -136,6 +136,18 @@
       margin-bottom: 8px;
     }
 
+    .gdpr-note {
+      font-size: 0.8rem;
+      color: var(--muted);
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin: 10px 0 12px;
+      line-height: 1.45;
+      white-space: normal;
+    }
+
     h2 {
       margin: 4px 0 8px;
       font-size: 1.1rem;
@@ -447,7 +459,10 @@
         <label for="post-foto" class="foto-label">Allega una foto (opzionale – JPG, PNG, WebP, max 4 MB)</label>
         <input type="file" id="post-foto" accept="image/jpeg,image/png,image/webp" />
         <div class="cf-turnstile" data-sitekey="0x4AAAAAAGjET3jVeKaGQS9m"></div>
-        <button class="btn" style="margin-top:10px;" onclick="inviaPost()">Invia segnalazione riservata</button>
+        <div class="gdpr-note">
+          <strong>Informativa riservatezza (GDPR):</strong> le segnalazioni e gli eventuali allegati sono trasmessi in forma riservata al gruppo consiliare <em>"Guardare al Futuro"</em> di Parghelia esclusivamente per finalità di sindacato ispettivo e attività consiliare, senza pubblicazione sul portale. Non inserire dati personali di terzi non necessari; le immagini allegate potrebbero contenere metadati tecnici (es. EXIF/GPS).
+        </div>
+        <button class="btn" onclick="inviaPost()">Invia segnalazione riservata</button>
       </div>
     </section>
 
