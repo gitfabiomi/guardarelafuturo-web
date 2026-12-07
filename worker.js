@@ -1,12 +1,23 @@
 // ==========================================
 // 1. HELPER AUTENTICAZIONE, TOTP, RATE LIMIT, CSRF & COOKIE FIRMATI
 // ==========================================
+const MAX_JSON_BODY_BYTES = 64 * 1024; // 64 KB per richieste JSON
+const MAX_MULTIPART_BODY_BYTES = 5 * 1024 * 1024 + 32 * 1024; // ~5 MB per segnalazioni con foto
+
 function validaSegretoSessione(env) {
   const segreto = String(env.SESSION_SECRET || "");
   if (segreto.length < 32) {
     throw new Error("Configurazione sicurezza incompleta: SESSION_SECRET mancante o troppo corto.");
   }
   return segreto;
+}
+
+function richiestaEntroLimiteBytes(request, maxBytes) {
+  const lenHeader = request.headers.get("Content-Length");
+  if (!lenHeader) return true;
+  const len = Number(lenHeader);
+  if (!Number.isFinite(len) || len < 0) return false;
+  return len <= maxBytes;
 }
 
 async function firma(testo, segreto) {
@@ -41,6 +52,10 @@ async function creaCookieSessione(username, ruolo, env) {
   const sig = await firma(payload, segreto);
   const token = btoa(`${payload}|${sig}`);
   return `admin_session=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=604800`;
+}
+
+function creaCookieLogoutSessione() {
+  return "admin_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0";
 }
 
 async function creaCookieOauthState(env) {
@@ -392,12 +407,22 @@ function rimuoviExifJpeg(arrayBuffer) {
 async function handleInviaPost(request, env) {
   try {
     const contentType = request.headers.get("Content-Type") || "";
+    const isMultipart = contentType.includes("multipart/form-data");
+    const limiteBytes = isMultipart ? MAX_MULTIPART_BODY_BYTES : MAX_JSON_BODY_BYTES;
+
+    if (!richiestaEntroLimiteBytes(request, limiteBytes)) {
+      return Response.json(
+        { ok: false, errore: "Richiesta troppo grande." },
+        { status: 413 }
+      );
+    }
+
     let body = {};
     let fileFoto = null;
     let bufferFoto = null;
     let mimeRealeFoto = null;
 
-    if (contentType.includes("multipart/form-data")) {
+    if (isMultipart) {
       const form = await request.formData();
       body = {
         tipo: form.get("tipo"),
@@ -750,6 +775,10 @@ async function handleChatPost(request, env) {
       return Response.json({ ok: false, errore: "Origine richiesta non autorizzata." }, { status: 403 });
     }
 
+    if (!richiestaEntroLimiteBytes(request, MAX_JSON_BODY_BYTES)) {
+      return Response.json({ ok: false, errore: "Richiesta troppo grande." }, { status: 413 });
+    }
+
     const consentito = await verificaRateLimitChat(request);
     if (!consentito) {
       return Response.json(
@@ -933,6 +962,10 @@ async function handleLoginPost(request, env) {
       return Response.json({ ok: false, errore: "Origine richiesta non autorizzata." }, { status: 403 });
     }
 
+    if (!richiestaEntroLimiteBytes(request, MAX_JSON_BODY_BYTES)) {
+      return Response.json({ ok: false, errore: "Richiesta troppo grande." }, { status: 413 });
+    }
+
     const consentito = await verificaRateLimitLogin(request);
     if (!consentito) {
       return Response.json(
@@ -987,6 +1020,20 @@ async function handleLoginPost(request, env) {
   }
 }
 
+function handleLogoutPost(request) {
+  if (!verificaStessaOrigine(request)) {
+    return Response.json({ ok: false, errore: "Origine richiesta non autorizzata." }, { status: 403 });
+  }
+
+  return new Response(JSON.stringify({ ok: true, messaggio: "Sessione chiusa." }), {
+    status: 200,
+    headers: {
+      "Content-Type": "application/json",
+      "Set-Cookie": creaCookieLogoutSessione()
+    }
+  });
+}
+
 // ==========================================
 // 5. API ADMIN PROTETTA: GET & POST /api/admin
 // ==========================================
@@ -1031,6 +1078,10 @@ async function handleAdminGet(request, env) {
 async function handleAdminPost(request, env) {
   if (!verificaStessaOrigine(request)) {
     return Response.json({ ok: false, errore: "Origine richiesta non autorizzata (CSRF)." }, { status: 403 });
+  }
+
+  if (!richiestaEntroLimiteBytes(request, MAX_JSON_BODY_BYTES)) {
+    return Response.json({ ok: false, errore: "Richiesta troppo grande." }, { status: 413 });
   }
 
   const sessione = await verificaAdmin(request, env);
@@ -1153,6 +1204,8 @@ export default {
       response = await handleChatPost(request, env);
     } else if (url.pathname === "/api/login" && request.method === "POST") {
       response = await handleLoginPost(request, env);
+    } else if (url.pathname === "/api/logout" && request.method === "POST") {
+      response = handleLogoutPost(request);
     } else if (url.pathname === "/api/auth" && request.method === "GET") {
       response = await handleAuthGet(request, env);
     } else if (url.pathname === "/api/admin") {
