@@ -43,6 +43,40 @@ async function creaCookieSessione(username, ruolo, env) {
   return `admin_session=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=604800`;
 }
 
+async function creaCookieOauthState(env) {
+  const segreto = validaSegretoSessione(env);
+  const nonce = crypto.randomUUID();
+  const scadenza = Date.now() + 5 * 60 * 1000; // 5 minuti
+  const payload = `${nonce}|${scadenza}`;
+  const sig = await firma(payload, segreto);
+  const stateToken = btoa(`${payload}|${sig}`);
+  const cookie = `oauth_state=${stateToken}; Path=/api/auth; HttpOnly; Secure; SameSite=Lax; Max-Age=300`;
+  return { stateToken, cookie };
+}
+
+async function verificaCookieOauthState(request, stateRicevuto, env) {
+  if (!stateRicevuto) return false;
+  const cookieHeader = request.headers.get("Cookie") || "";
+  const match = cookieHeader.match(/(?:^|;\s*)oauth_state=([^;]+)/);
+  if (!match) return false;
+
+  const cookieState = match[1];
+  if (!confrontaUguale(cookieState, stateRicevuto)) return false;
+
+  try {
+    const segreto = validaSegretoSessione(env);
+    const decoded = atob(cookieState);
+    const [nonce, scadenza, sig] = decoded.split("|");
+    if (!nonce || !scadenza || !sig) return false;
+    if (Date.now() > Number(scadenza)) return false;
+
+    const expectedSig = await firma(`${nonce}|${scadenza}`, segreto);
+    return confrontaUguale(sig, expectedSig);
+  } catch {
+    return false;
+  }
+}
+
 function caricaUtentiLocali(env) {
   const utenti = [];
   const chiaviSecret = ["ADMIN_DANIELE", "ADMIN_PASQUALE", "ADMIN_FABIO", "ADMIN_TMP"];
@@ -73,6 +107,9 @@ function caricaUtentiLocali(env) {
 function base32ToBytes(base32) {
   const alfabeto = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
   const pulito = String(base32 || "").replace(/=+$/, "").replace(/\s+/g, "").toUpperCase();
+  if (pulito.length < 16) {
+    throw new Error("Chiave TOTP Base32 mancante o troppo corta");
+  }
   let bits = "";
   for (const ch of pulito) {
     const val = alfabeto.indexOf(ch);
@@ -112,14 +149,19 @@ async function generaCodiceTotp(secretBase32, counter) {
 }
 
 async function verificaTotp(secretBase32, codiceUtente) {
-  const codicePulito = String(codiceUtente || "").replace(/\s+/g, "");
-  if (!/^\d{6}$/.test(codicePulito)) return false;
-  const stepCorrente = Math.floor(Date.now() / 30000);
-  for (const delta of [-1, 0, 1]) {
-    const atteso = await generaCodiceTotp(secretBase32, stepCorrente + delta);
-    if (confrontaUguale(atteso, codicePulito)) return true;
+  try {
+    if (!secretBase32) return false;
+    const codicePulito = String(codiceUtente || "").replace(/\s+/g, "");
+    if (!/^\d{6}$/.test(codicePulito)) return false;
+    const stepCorrente = Math.floor(Date.now() / 30000);
+    for (const delta of [-1, 0, 1]) {
+      const atteso = await generaCodiceTotp(secretBase32, stepCorrente + delta);
+      if (confrontaUguale(atteso, codicePulito)) return true;
+    }
+    return false;
+  } catch {
+    return false;
   }
-  return false;
 }
 
 async function verificaRateLimitLogin(request) {
@@ -144,13 +186,13 @@ async function verificaRateLimitLogin(request) {
     );
     return true;
   } catch {
-    return true;
+    return false;
   }
 }
 
 async function verificaAdmin(request, env) {
   const cookieHeader = request.headers.get("Cookie") || "";
-  const match = cookieHeader.match(/admin_session=([^;]+)/);
+  const match = cookieHeader.match(/(?:^|;\s*)admin_session=([^;]+)/);
   if (!match) return null;
 
   try {
@@ -175,7 +217,7 @@ async function verificaAdmin(request, env) {
     if (ruolo === "admin") {
       const locali = caricaUtentiLocali(env);
       const trovato = locali.find(u => u.username.toLowerCase() === username.toLowerCase());
-      if (!trovato) return null;
+      if (!trovato || !trovato.totp_secret || trovato.totp_secret.length < 16) return null;
       return { username: trovato.username, ruolo: "admin" };
     }
 
@@ -203,7 +245,7 @@ function verificaStessaOrigine(request) {
 }
 
 // ==========================================
-// 2. API PUBBLICA: GET /api/contenuti & GET /api/foto/:key
+// 2. API PUBBLICA: GET /api/contenuti & API RISERVATA: GET /api/foto/:key
 // ==========================================
 async function handleContenutiGet(env) {
   try {
@@ -230,8 +272,14 @@ async function handleContenutiGet(env) {
   }
 }
 
-async function handleFotoGet(url, env) {
+async function handleFotoGet(request, url, env) {
   try {
+    // Sicurezza: le foto allegate alle segnalazioni sono riservate ai consiglieri autenticati
+    const sessione = await verificaAdmin(request, env);
+    if (!sessione) {
+      return new Response("Non autorizzato", { status: 401 });
+    }
+
     if (!env.FOTO_BUCKET) {
       return new Response("Storage foto non configurato", { status: 503 });
     }
@@ -248,7 +296,7 @@ async function handleFotoGet(url, env) {
     const headers = new Headers();
     headers.set("Content-Type", obj.httpMetadata?.contentType || "image/jpeg");
     headers.set("Content-Disposition", "inline");
-    headers.set("Cache-Control", "private, max-age=3600");
+    headers.set("Cache-Control", "no-store");
     return new Response(obj.body, { headers });
   } catch (err) {
     return new Response("Errore recupero foto: " + err.message, { status: 500 });
@@ -256,7 +304,7 @@ async function handleFotoGet(url, env) {
 }
 
 // ==========================================
-// 3. API PUBBLICA: POST /api/invia (CON MAGIC BYTES & SOLO_PRIVATO FORZATO)
+// 3. API PUBBLICA: POST /api/invia (MAGIC BYTES, STRIP EXIF JPEG & SOLO_PRIVATO FORZATO)
 // ==========================================
 const TIPI_IMMAGINE_AMMESSI = {
   "image/jpeg": "jpg",
@@ -290,6 +338,55 @@ function rilevaTipoImmagineReale(bytes) {
   }
 
   return null;
+}
+
+// Rimuove i segmenti APP1 (EXIF/GPS/XMP) dai file JPEG prima del salvataggio
+function rimuoviExifJpeg(arrayBuffer) {
+  const bytes = new Uint8Array(arrayBuffer);
+  if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) {
+    return arrayBuffer;
+  }
+
+  const chunks = [bytes.slice(0, 2)];
+  let pos = 2;
+
+  while (pos + 3 < bytes.length) {
+    if (bytes[pos] !== 0xff) break;
+    const marker = bytes[pos + 1];
+
+    // SOS (Start of Scan) o EOI: copia tutto il resto fino alla fine
+    if (marker === 0xda || marker === 0xd9) {
+      chunks.push(bytes.slice(pos));
+      pos = bytes.length;
+      break;
+    }
+
+    // Marker senza payload (RSTn, TEM)
+    if ((marker >= 0xd0 && marker <= 0xd7) || marker === 0x01) {
+      chunks.push(bytes.slice(pos, pos + 2));
+      pos += 2;
+      continue;
+    }
+
+    const segLen = (bytes[pos + 2] << 8) | bytes[pos + 3];
+    if (segLen < 2 || pos + 2 + segLen > bytes.length) break;
+
+    // Salta APP1 (0xE1: EXIF/GPS/XMP) e COM (0xFE: commenti)
+    if (marker !== 0xe1 && marker !== 0xfe) {
+      chunks.push(bytes.slice(pos, pos + 2 + segLen));
+    }
+
+    pos += 2 + segLen;
+  }
+
+  const totalLen = chunks.reduce((acc, c) => acc + c.length, 0);
+  const out = new Uint8Array(totalLen);
+  let offset = 0;
+  for (const c of chunks) {
+    out.set(c, offset);
+    offset += c.length;
+  }
+  return out.buffer;
 }
 
 async function handleInviaPost(request, env) {
@@ -344,8 +441,8 @@ async function handleInviaPost(request, env) {
         return Response.json({ ok: false, errore: "Bucket foto R2 non collegato al Worker." }, { status: 500 });
       }
 
-      bufferFoto = await fileFoto.arrayBuffer();
-      const headerBytes = new Uint8Array(bufferFoto.slice(0, 12));
+      const rawBuffer = await fileFoto.arrayBuffer();
+      const headerBytes = new Uint8Array(rawBuffer.slice(0, 12));
       mimeRealeFoto = rilevaTipoImmagineReale(headerBytes);
 
       if (!mimeRealeFoto || !TIPI_IMMAGINE_AMMESSI[mimeRealeFoto]) {
@@ -354,6 +451,8 @@ async function handleInviaPost(request, env) {
           { status: 400 }
         );
       }
+
+      bufferFoto = mimeRealeFoto === "image/jpeg" ? rimuoviExifJpeg(rawBuffer) : rawBuffer;
     }
 
     // 1. Verifica Turnstile
@@ -374,16 +473,18 @@ async function handleInviaPost(request, env) {
       );
     }
 
-    // 2. Moderazione preventiva con Workers AI (Llama)
-    const promptSistema = `Sei il moderatore civico del Comune di Parghelia. Analizza il messaggio inviato da un cittadino.
-Rispondi SOLO con un JSON valido con queste 4 chiavi:
+    // 2. Moderazione preventiva e oscuramento dati personali su titolo e testo con Workers AI (Llama)
+    const promptSistema = `Sei il moderatore civico del Comune di Parghelia. Analizza titolo e messaggio inviati da un cittadino.
+Rispondi SOLO con un JSON valido con queste 5 chiavi:
 - "blocca": booleano (true se contiene insulti gravi, minacce, turpiloquio o spam commerciale)
-- "dati_personali": booleano (true se contiene nomi e cognomi di privati cittadini non pubblici, targhe, telefoni o indirizzi privati)
+- "dati_personali": booleano (true se titolo o testo contengono nomi e cognomi di privati cittadini non pubblici, targhe, telefoni o indirizzi privati)
+- "titolo_pulito": stringa (il titolo originale, sostituendo eventuali nomi di privati/targhe/telefoni con "[dato oscurato]")
 - "testo_pulito": stringa (il testo originale, sostituendo eventuali nomi di privati/targhe/telefoni con "[dato oscurato]")
 - "sintesi": stringa (breve nota di max 15 parole per l'amministratore)`;
 
     let statoIniziale = "in_attesa";
     let esitoAi = "Da verificare manualmente";
+    let titoloFinale = titolo ? String(titolo).trim() : "";
     let testoFinale = String(contenuto).trim();
 
     try {
@@ -393,9 +494,9 @@ Rispondi SOLO con un JSON valido con queste 4 chiavi:
         const aiResp = await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", {
           messages: [
             { role: "system", content: promptSistema },
-            { role: "user", content: `Titolo: ${titolo || "-"}\nTesto: ${testoFinale}` }
+            { role: "user", content: `Titolo: ${titoloFinale || "-"}\nTesto: ${testoFinale}` }
           ],
-          max_tokens: 300
+          max_tokens: 350
         });
 
         const rawText = typeof aiResp?.response === "string"
@@ -405,8 +506,13 @@ Rispondi SOLO con un JSON valido con queste 4 chiavi:
         const matchJson = rawText.match(/\{[\s\S]*\}/);
         if (matchJson) {
           const analisi = JSON.parse(matchJson[0]);
-          if (analisi.dati_personali && analisi.testo_pulito) {
-            testoFinale = analisi.testo_pulito;
+          if (analisi.dati_personali) {
+            if (analisi.titolo_pulito && titoloFinale) {
+              titoloFinale = String(analisi.titolo_pulito).trim().slice(0, 150);
+            }
+            if (analisi.testo_pulito) {
+              testoFinale = String(analisi.testo_pulito).trim();
+            }
           }
           esitoAi = `${analisi.blocca ? "[BLOCCATO AI]" : "[OK AI]"} ${analisi.dati_personali ? "(Dati oscurati) " : ""}${analisi.sintesi || ""}`;
         } else {
@@ -420,7 +526,7 @@ Rispondi SOLO con un JSON valido con queste 4 chiavi:
     const adesso = new Date().toISOString();
 
     if (tipo === "post") {
-      if (!titolo || String(titolo).trim().length < 3) {
+      if (!titoloFinale || titoloFinale.length < 3) {
         return Response.json({ ok: false, errore: "Inserisci un titolo valido." }, { status: 400 });
       }
 
@@ -439,7 +545,7 @@ Rispondi SOLO con un JSON valido con queste 4 chiavi:
       )
         .bind(
           categoria || "Segnalazione generica",
-          String(titolo).trim(),
+          titoloFinale,
           testoFinale,
           fotoKey,
           soloPrivatoForzato ? 1 : 0,
@@ -511,7 +617,11 @@ const ESPANSIONI_SINONIMI = {
   tari: ["rifiuti", "tassa", "tributi", "ruolo"],
   statuto: ["regolamento", "consiglio", "gruppi", "albo"],
   regolamento: ["statuto", "norme", "monetizzazione", "polizia", "videosorveglianza"],
-  delibera: ["delibere", "giunta", "consiglio", "determina"]
+  delibera: ["delibere", "giunta", "consiglio", "determina"],
+  consiglio: ["consiglieri", "maggioranza", "opposizione", "minoranza", "gruppo", "sindaco"],
+  giunta: ["assessori", "assessore", "vicesindaco", "deleghe", "sindaco"],
+  uffici: ["orari", "pec", "telefono", "protocollo", "contatti", "municipio", "responsabile", "anagrafe"],
+  sindaco: ["landro", "giunta", "assessori", "vicesindaco", "belvedere"]
 };
 
 const PAROLE_INTENTO_SEGNALAZIONE = [
@@ -630,7 +740,7 @@ async function verificaRateLimitChat(request) {
     );
     return true;
   } catch {
-    return true;
+    return false;
   }
 }
 
@@ -705,7 +815,7 @@ async function handleChatPost(request, env) {
       return Response.json({
         ok: true,
         reply:
-          "Posso rispondere esclusivamente su informazioni presenti nell'archivio caricato su Parghelia (storia, ricostruzione 1905–1926, rassegna stampa 2025–2026, bilanci, delibere, Statuto e regolamenti). Se desideri inviare una segnalazione o una richiesta ai consiglieri, usa la scheda Segnalazioni riservate."
+          "Posso rispondere esclusivamente su informazioni presenti nell'archivio caricato su Parghelia (storia, ricostruzione 1905–1926, rassegna stampa 2025–2026, bilanci, delibere, Statuto, regolamenti e organizzazione comunale). Se desideri inviare una segnalazione o una richiesta ai consiglieri, usa la scheda Segnalazioni riservate."
       });
     }
 
@@ -745,16 +855,30 @@ async function handleChatPost(request, env) {
 }
 
 // ==========================================
-// 4. API LOGIN OAUTH (SUPERADMIN) & LOGIN LOCALE (4 ADMIN + TOTP)
+// 4. API LOGIN OAUTH (SUPERADMIN + STATE) & LOGIN LOCALE (4 ADMIN + TOTP OBBLIGATORIO)
 // ==========================================
 async function handleAuthGet(request, env) {
   const url = new URL(request.url);
   const code = url.searchParams.get("code");
+  const state = url.searchParams.get("state");
   const redirectUri = `${url.origin}/api/auth`;
 
   if (!code) {
-    const githubAuthUrl = `https://github.com/login/oauth/authorize?client_id=${encodeURIComponent(env.GITHUB_CLIENT_ID)}&redirect_uri=${encodeURIComponent(redirectUri)}&scope=read:user`;
-    return Response.redirect(githubAuthUrl, 302);
+    const { stateToken, cookie } = await creaCookieOauthState(env);
+    const githubAuthUrl = `https://github.com/login/oauth/authorize?client_id=${encodeURIComponent(env.GITHUB_CLIENT_ID)}&redirect_uri=${encodeURIComponent(redirectUri)}&scope=read:user&state=${encodeURIComponent(stateToken)}`;
+    return new Response(null, {
+      status: 302,
+      headers: {
+        Location: githubAuthUrl,
+        "Set-Cookie": cookie
+      }
+    });
+  }
+
+  // Verifica anti-CSRF sul parametro state di ritorno da GitHub
+  const stateValido = await verificaCookieOauthState(request, state, env);
+  if (!stateValido) {
+    return new Response("Parametro OAuth state non valido o scaduto. Riprova l'accesso.", { status: 403 });
   }
 
   const tokenRes = await fetch("https://github.com/login/oauth/access_token", {
@@ -794,14 +918,13 @@ async function handleAuthGet(request, env) {
     return new Response(`Accesso negato per l'utente GitHub @${username}.`, { status: 403 });
   }
 
-  const cookie = await creaCookieSessione(username, "superadmin", env);
-  return new Response(null, {
-    status: 302,
-    headers: {
-      Location: `${url.origin}/admin.html`,
-      "Set-Cookie": cookie
-    }
-  });
+  const sessionCookie = await creaCookieSessione(username, "superadmin", env);
+  const clearStateCookie = "oauth_state=; Path=/api/auth; HttpOnly; Secure; SameSite=Lax; Max-Age=0";
+  const headers = new Headers({ Location: `${url.origin}/admin.html` });
+  headers.append("Set-Cookie", sessionCookie);
+  headers.append("Set-Cookie", clearStateCookie);
+
+  return new Response(null, { status: 302, headers });
 }
 
 async function handleLoginPost(request, env) {
@@ -834,14 +957,21 @@ async function handleLoginPost(request, env) {
       return Response.json({ ok: false, errore: "Credenziali non valide." }, { status: 401 });
     }
 
-    if (utente.totp_secret) {
-      if (!totp) {
-        return Response.json({ ok: false, errore: "Inserisci il codice a 6 cifre di Google Authenticator." }, { status: 401 });
-      }
-      const valido = await verificaTotp(utente.totp_secret, totp);
-      if (!valido) {
-        return Response.json({ ok: false, errore: "Codice Authenticator non valido o scaduto." }, { status: 401 });
-      }
+    // Sicurezza fail-closed: TOTP obbligatorio per tutti gli account locali
+    if (!utente.totp_secret || utente.totp_secret.length < 16) {
+      return Response.json(
+        { ok: false, errore: "Account non abilitato: configurazione TOTP mancante o non valida." },
+        { status: 403 }
+      );
+    }
+
+    if (!totp) {
+      return Response.json({ ok: false, errore: "Inserisci il codice a 6 cifre di Google Authenticator." }, { status: 401 });
+    }
+
+    const valido = await verificaTotp(utente.totp_secret, totp);
+    if (!valido) {
+      return Response.json({ ok: false, errore: "Codice Authenticator non valido o scaduto." }, { status: 401 });
     }
 
     const cookie = await creaCookieSessione(utente.username, "admin", env);
@@ -860,6 +990,8 @@ async function handleLoginPost(request, env) {
 // ==========================================
 // 5. API ADMIN PROTETTA: GET & POST /api/admin
 // ==========================================
+const STATI_AMMESSI = new Set(["in_attesa", "approvato", "nascosto", "scartato"]);
+
 async function handleAdminGet(request, env) {
   const sessione = await verificaAdmin(request, env);
   if (!sessione) return Response.json({ ok: false, errore: "Non autorizzato" }, { status: 401 });
@@ -930,14 +1062,20 @@ async function handleAdminPost(request, env) {
 
   if (azione === "modera_post") {
     const { id, stato, contenuto } = body;
+    if (!STATI_AMMESSI.has(stato)) {
+      return Response.json({ ok: false, errore: "Stato non valido" }, { status: 400 });
+    }
     await env.DB.prepare("UPDATE post SET stato = ?, contenuto = ? WHERE id = ?")
-      .bind(stato, contenuto.trim(), Number(id))
+      .bind(stato, String(contenuto || "").trim(), Number(id))
       .run();
     return Response.json({ ok: true });
   }
 
   if (azione === "cambia_stato_post") {
     const { id, stato } = body;
+    if (!STATI_AMMESSI.has(stato)) {
+      return Response.json({ ok: false, errore: "Stato non valido" }, { status: 400 });
+    }
     await env.DB.prepare("UPDATE post SET stato = ? WHERE id = ?")
       .bind(stato, Number(id))
       .run();
@@ -962,8 +1100,11 @@ async function handleAdminPost(request, env) {
 
   if (azione === "modera_commento") {
     const { id, stato, contenuto } = body;
+    if (!STATI_AMMESSI.has(stato)) {
+      return Response.json({ ok: false, errore: "Stato non valido" }, { status: 400 });
+    }
     await env.DB.prepare("UPDATE commenti SET stato = ?, contenuto = ? WHERE id = ?")
-      .bind(stato, contenuto.trim(), Number(id))
+      .bind(stato, String(contenuto || "").trim(), Number(id))
       .run();
     return Response.json({ ok: true });
   }
@@ -1005,7 +1146,7 @@ export default {
     if (url.pathname === "/api/contenuti" && request.method === "GET") {
       response = await handleContenutiGet(env);
     } else if (url.pathname.startsWith("/api/foto/") && request.method === "GET") {
-      response = await handleFotoGet(url, env);
+      response = await handleFotoGet(request, url, env);
     } else if (url.pathname === "/api/invia" && request.method === "POST") {
       response = await handleInviaPost(request, env);
     } else if (url.pathname === "/api/chat" && request.method === "POST") {
