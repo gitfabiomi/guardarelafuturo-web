@@ -1,6 +1,14 @@
 // ==========================================
-// 1. HELPER AUTENTICAZIONE & COOKIE FIRMATI
+// 1. HELPER AUTENTICAZIONE, CSRF & COOKIE FIRMATI
 // ==========================================
+function validaSegretoSessione(env) {
+  const segreto = String(env.SESSION_SECRET || "");
+  if (segreto.length < 32) {
+    throw new Error("Configurazione sicurezza incompleta: SESSION_SECRET mancante o troppo corto.");
+  }
+  return segreto;
+}
+
 async function firma(testo, segreto) {
   const enc = new TextEncoder();
   const key = await crypto.subtle.importKey(
@@ -14,7 +22,8 @@ async function firma(testo, segreto) {
   return btoa(String.fromCharCode(...new Uint8Array(sig)));
 }
 
-async function creaCookieSessione(username, segreto) {
+async function creaCookieSessione(username, env) {
+  const segreto = validaSegretoSessione(env);
   const scadenza = Date.now() + 7 * 24 * 60 * 60 * 1000; // 7 giorni
   const payload = `${username}|${scadenza}`;
   const sig = await firma(payload, segreto);
@@ -28,12 +37,13 @@ async function verificaAdmin(request, env) {
   if (!match) return null;
 
   try {
+    const segreto = validaSegretoSessione(env);
     const decoded = atob(match[1]);
     const [username, scadenza, sig] = decoded.split("|");
     if (!username || !scadenza || !sig) return null;
     if (Date.now() > Number(scadenza)) return null;
 
-    const expectedSig = await firma(`${username}|${scadenza}`, env.SESSION_SECRET);
+    const expectedSig = await firma(`${username}|${scadenza}`, segreto);
     if (sig !== expectedSig) return null;
 
     const allowed = (env.ADMIN_USERS || "")
@@ -46,6 +56,23 @@ async function verificaAdmin(request, env) {
   } catch {
     return null;
   }
+}
+
+function verificaStessaOrigine(request) {
+  const expectedOrigin = new URL(request.url).origin;
+  const origin = request.headers.get("Origin");
+  if (origin) {
+    return origin === expectedOrigin;
+  }
+  const referer = request.headers.get("Referer");
+  if (referer) {
+    try {
+      return new URL(referer).origin === expectedOrigin;
+    } catch {
+      return false;
+    }
+  }
+  return false;
 }
 
 // ==========================================
@@ -93,7 +120,8 @@ async function handleFotoGet(url, env) {
 
     const headers = new Headers();
     headers.set("Content-Type", obj.httpMetadata?.contentType || "image/jpeg");
-    headers.set("Cache-Control", "public, max-age=86400");
+    headers.set("Content-Disposition", "inline");
+    headers.set("Cache-Control", "private, max-age=3600");
     return new Response(obj.body, { headers });
   } catch (err) {
     return new Response("Errore recupero foto: " + err.message, { status: 500 });
@@ -101,7 +129,7 @@ async function handleFotoGet(url, env) {
 }
 
 // ==========================================
-// 3. API PUBBLICA: POST /api/invia
+// 3. API PUBBLICA: POST /api/invia (CON MAGIC BYTES & SOLO_PRIVATO FORZATO)
 // ==========================================
 const TIPI_IMMAGINE_AMMESSI = {
   "image/jpeg": "jpg",
@@ -110,11 +138,40 @@ const TIPI_IMMAGINE_AMMESSI = {
 };
 const MAX_FOTO_BYTES = 4 * 1024 * 1024; // 4 MB
 
+function rilevaTipoImmagineReale(bytes) {
+  if (!bytes || bytes.length < 12) return null;
+
+  // JPEG: FF D8 FF
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return "image/jpeg";
+  }
+
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (
+    bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47 &&
+    bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a
+  ) {
+    return "image/png";
+  }
+
+  // WebP: "RIFF" .... "WEBP"
+  if (
+    bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+    bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50
+  ) {
+    return "image/webp";
+  }
+
+  return null;
+}
+
 async function handleInviaPost(request, env) {
   try {
     const contentType = request.headers.get("Content-Type") || "";
     let body = {};
     let fileFoto = null;
+    let bufferFoto = null;
+    let mimeRealeFoto = null;
 
     if (contentType.includes("multipart/form-data")) {
       const form = await request.formData();
@@ -124,7 +181,6 @@ async function handleInviaPost(request, env) {
         categoria: form.get("categoria"),
         titolo: form.get("titolo"),
         contenuto: form.get("contenuto"),
-        solo_privato: form.get("solo_privato") === "true" || form.get("solo_privato") === "1",
         target_tipo: form.get("target_tipo"),
         target_id: form.get("target_id")
       };
@@ -136,7 +192,9 @@ async function handleInviaPost(request, env) {
       body = await request.json();
     }
 
-    const { tipo, token_turnstile, categoria, titolo, contenuto, solo_privato, target_tipo, target_id } = body;
+    const { tipo, token_turnstile, categoria, titolo, contenuto, target_tipo, target_id } = body;
+    // Sicurezza: tutte le segnalazioni dal portale pubblico sono forzate come riservate
+    const soloPrivatoForzato = true;
 
     if (!contenuto || String(contenuto).trim().length < 5) {
       return Response.json({ ok: false, errore: "Il testo è troppo corto." }, { status: 400 });
@@ -150,16 +208,24 @@ async function handleInviaPost(request, env) {
 
     if (fileFoto) {
       if (tipo !== "post") {
-        return Response.json({ ok: false, errore: "Puoi allegare una foto solo alle segnalazioni o ai post." }, { status: 400 });
-      }
-      if (!TIPI_IMMAGINE_AMMESSI[fileFoto.type]) {
-        return Response.json({ ok: false, errore: "Formato foto non supportato. Usa JPG, PNG o WebP." }, { status: 400 });
+        return Response.json({ ok: false, errore: "Puoi allegare una foto solo alle segnalazioni." }, { status: 400 });
       }
       if (fileFoto.size > MAX_FOTO_BYTES) {
         return Response.json({ ok: false, errore: "La foto supera il limite massimo di 4 MB." }, { status: 400 });
       }
       if (!env.FOTO_BUCKET) {
         return Response.json({ ok: false, errore: "Bucket foto R2 non collegato al Worker." }, { status: 500 });
+      }
+
+      bufferFoto = await fileFoto.arrayBuffer();
+      const headerBytes = new Uint8Array(bufferFoto.slice(0, 12));
+      mimeRealeFoto = rilevaTipoImmagineReale(headerBytes);
+
+      if (!mimeRealeFoto || !TIPI_IMMAGINE_AMMESSI[mimeRealeFoto]) {
+        return Response.json(
+          { ok: false, errore: "File immagine non valido o corrotto. Usa solo JPG, PNG o WebP reali." },
+          { status: 400 }
+        );
       }
     }
 
@@ -232,12 +298,12 @@ Rispondi SOLO con un JSON valido con queste 4 chiavi:
       }
 
       let fotoKey = null;
-      if (fileFoto) {
-        const ext = TIPI_IMMAGINE_AMMESSI[fileFoto.type];
+      if (bufferFoto && mimeRealeFoto) {
+        const ext = TIPI_IMMAGINE_AMMESSI[mimeRealeFoto];
         const randomId = crypto.randomUUID().slice(0, 8);
         fotoKey = `post-${Date.now()}-${randomId}.${ext}`;
-        await env.FOTO_BUCKET.put(fotoKey, fileFoto.stream(), {
-          httpMetadata: { contentType: fileFoto.type }
+        await env.FOTO_BUCKET.put(fotoKey, bufferFoto, {
+          httpMetadata: { contentType: mimeRealeFoto }
         });
       }
 
@@ -249,7 +315,7 @@ Rispondi SOLO con un JSON valido con queste 4 chiavi:
           String(titolo).trim(),
           testoFinale,
           fotoKey,
-          solo_privato ? 1 : 0,
+          soloPrivatoForzato ? 1 : 0,
           statoIniziale,
           esitoAi,
           adesso
@@ -258,9 +324,7 @@ Rispondi SOLO con un JSON valido con queste 4 chiavi:
 
       return Response.json({
         ok: true,
-        messaggio: solo_privato
-          ? "Segnalazione riservata inviata correttamente ai consiglieri."
-          : "Messaggio inviato! Sarà visibile pubblicamente dopo la verifica di moderazione."
+        messaggio: "Segnalazione riservata inviata correttamente ai consiglieri."
       });
     }
 
@@ -287,7 +351,7 @@ Rispondi SOLO con un JSON valido con queste 4 chiavi:
 }
 
 // ==========================================
-// 3B. API PUBBLICA: POST /api/chat (BLINDATA SU D1 + REGOLE ANTI-DANNO)
+// 3B. API PUBBLICA: POST /api/chat (RATE LIMIT + PERIMETRO BLINDATO)
 // ==========================================
 const STOPWORDS_CHAT = new Set([
   "il", "lo", "la", "i", "gli", "le", "un", "uno", "una", "di", "a", "da", "in",
@@ -413,8 +477,46 @@ function selezionaDocumentiRilevanti(docs, domanda, maxCaratteri = 24000) {
   };
 }
 
+async function verificaRateLimitChat(request) {
+  try {
+    const ip = request.headers.get("CF-Connecting-IP") || "anon";
+    const finestraMinuto = Math.floor(Date.now() / 60000);
+    const cacheKey = new Request(`https://rate-limit.internal/chat/${encodeURIComponent(ip)}/${finestraMinuto}`);
+    const cache = caches.default;
+
+    const cached = await cache.match(cacheKey);
+    const conteggio = cached ? Number(await cached.text()) : 0;
+
+    if (conteggio >= 12) {
+      return false;
+    }
+
+    await cache.put(
+      cacheKey,
+      new Response(String(conteggio + 1), {
+        headers: { "Cache-Control": "public, max-age=65" }
+      })
+    );
+    return true;
+  } catch {
+    return true;
+  }
+}
+
 async function handleChatPost(request, env) {
   try {
+    if (!verificaStessaOrigine(request)) {
+      return Response.json({ ok: false, errore: "Origine richiesta non autorizzata." }, { status: 403 });
+    }
+
+    const consentito = await verificaRateLimitChat(request);
+    if (!consentito) {
+      return Response.json(
+        { ok: false, errore: "Hai inviato troppe domande in poco tempo. Attendi un minuto e riprova." },
+        { status: 429 }
+      );
+    }
+
     if (!env.AI) {
       return Response.json({ ok: false, errore: "Servizio AI non configurato." }, { status: 503 });
     }
@@ -561,7 +663,7 @@ async function handleAuthGet(request, env) {
     return new Response(`Accesso negato per l'utente GitHub @${username}.`, { status: 403 });
   }
 
-  const cookie = await creaCookieSessione(username, env.SESSION_SECRET);
+  const cookie = await creaCookieSessione(username, env);
   return new Response(null, {
     status: 302,
     headers: {
@@ -610,6 +712,10 @@ async function handleAdminGet(request, env) {
 }
 
 async function handleAdminPost(request, env) {
+  if (!verificaStessaOrigine(request)) {
+    return Response.json({ ok: false, errore: "Origine richiesta non autorizzata (CSRF)." }, { status: 403 });
+  }
+
   const admin = await verificaAdmin(request, env);
   if (!admin) return Response.json({ ok: false, errore: "Non autorizzato" }, { status: 401 });
 
@@ -688,6 +794,21 @@ function aggiungiHeaderSicurezza(response) {
   res.headers.set("X-Content-Type-Options", "nosniff");
   res.headers.set("X-Frame-Options", "SAMEORIGIN");
   res.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  res.headers.set(
+    "Content-Security-Policy",
+    [
+      "default-src 'self'",
+      "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://connect.facebook.net",
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data: blob: https://*.fbcdn.net https://*.facebook.com",
+      "frame-src 'self' https://challenges.cloudflare.com https://www.facebook.com https://web.facebook.com",
+      "connect-src 'self' https://challenges.cloudflare.com https://www.facebook.com https://connect.facebook.net",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "form-action 'self'"
+    ].join("; ")
+  );
   return res;
 }
 
