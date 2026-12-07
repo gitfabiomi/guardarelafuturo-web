@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Parghelia Civica – Guardare al Futuro</title>
+  <title>Guardare al Futuro Parghelia – Notizie e segnalazioni riservate ai consiglieri</title>
   <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
   <style>
     :root {
@@ -53,7 +53,15 @@
       margin: 0 auto;
       display: flex;
       align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .header-brand {
+      display: flex;
+      align-items: center;
       gap: 14px;
+      min-width: 0;
     }
 
     .logo {
@@ -77,6 +85,36 @@
       margin: 3px 0 0;
       font-size: 0.85rem;
       color: #d1d9e6;
+    }
+
+    .btn-area-riservata {
+      background: rgba(255, 255, 255, 0.1);
+      color: #fff;
+      border: 1.5px solid var(--accent);
+      border-radius: 8px;
+      padding: 7px 12px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      text-decoration: none;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background-color 0.2s, color 0.2s;
+    }
+
+    .btn-area-riservata:hover {
+      background: var(--accent);
+      color: var(--primary);
+    }
+
+    @media (max-width: 520px) {
+      .header-inner {
+        flex-wrap: wrap;
+      }
+      .btn-area-riservata {
+        margin-left: auto;
+        padding: 6px 10px;
+        font-size: 0.78rem;
+      }
     }
 
     .maintenance-banner {
@@ -383,34 +421,20 @@
     .gaf-chat-form button:hover {
       background: var(--accent-hover);
     }
-
-    footer {
-      text-align: center;
-      font-size: 0.82rem;
-      color: var(--muted);
-      margin-top: 24px;
-    }
-
-    footer a {
-      color: var(--primary);
-      text-decoration: none;
-      font-weight: 500;
-    }
-
-    footer a:hover {
-      text-decoration: underline;
-    }
   </style>
 </head>
 <body>
   <div class="sticky-top">
     <header>
       <div class="header-inner">
-        <img src="/logo.jpg" alt="Logo Guardare al Futuro" class="logo" />
-        <div>
-          <h1>GUARDARE AL FUTURO</h1>
-          <p>Parghelia Civica – Notizie e segnalazioni riservate ai consiglieri</p>
+        <div class="header-brand">
+          <img src="/logo.jpg" alt="Logo Guardare al Futuro" class="logo" />
+          <div>
+            <h1>GUARDARE AL FUTURO</h1>
+            <p>Guardare al Futuro Parghelia – Notizie e segnalazioni riservate ai consiglieri</p>
+          </div>
         </div>
+        <a href="/admin.html" class="btn-area-riservata">Area riservata</a>
       </div>
     </header>
 
@@ -465,10 +489,6 @@
         <button class="btn" onclick="inviaPost()">Invia segnalazione riservata</button>
       </div>
     </section>
-
-    <footer>
-      <a href="/admin.html">Area Moderazione</a>
-    </footer>
   </main>
 
   <!-- WIDGET CHAT FLOTTANTE IN BASSO A DESTRA -->
