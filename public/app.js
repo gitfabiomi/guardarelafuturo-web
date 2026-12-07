@@ -67,38 +67,49 @@ async function caricaContenuti() {
 
   const boxPost = document.getElementById("lista-post");
   boxPost.innerHTML = data.post.length
-    ? data.post.map(p => `
-      <article class="card">
-        <span class="badge">${escapeHtml(p.categoria)}</span>
-        <div class="meta">Cittadino anonimo · ${new Date(p.creato_il).toLocaleDateString("it-IT")}</div>
-        <h2>${escapeHtml(p.titolo)}</h2>
-        <p>${escapeHtml(p.contenuto)}</p>
-        ${renderCommenti("post", p.id)}
-      </article>
-    `).join("")
+    ? data.post.map(p => {
+      const fotoHtml = p.foto_key
+        ? `<img src="/api/foto/${encodeURIComponent(p.foto_key)}" alt="${escapeHtml(p.titolo)}" style="width:100%; max-height:420px; object-fit:cover; border-radius:8px; margin:8px 0 12px; border:1px solid var(--border);" loading="lazy" />`
+        : "";
+      return `
+        <article class="card">
+          <span class="badge">${escapeHtml(p.categoria)}</span>
+          <div class="meta">Cittadino anonimo · ${new Date(p.creato_il).toLocaleDateString("it-IT")}</div>
+          <h2>${escapeHtml(p.titolo)}</h2>
+          <p>${escapeHtml(p.contenuto)}</p>
+          ${fotoHtml}
+          ${renderCommenti("post", p.id)}
+        </article>
+      `;
+    }).join("")
     : '<div class="card">Ancora nessun post pubblicato. Scrivi tu il primo!</div>';
 }
 
 async function inviaPost() {
   const token = document.querySelector('[name="cf-turnstile-response"]')?.value || "";
-  const payload = {
-    tipo: "post",
-    token_turnstile: token,
-    categoria: document.getElementById("post-categoria").value,
-    titolo: document.getElementById("post-titolo").value,
-    contenuto: document.getElementById("post-contenuto").value,
-    solo_privato: document.getElementById("post-privato").checked
-  };
+  const fileInput = document.getElementById("post-foto");
+  const file = fileInput?.files?.[0];
+
+  const formData = new FormData();
+  formData.append("tipo", "post");
+  formData.append("token_turnstile", token);
+  formData.append("categoria", document.getElementById("post-categoria").value);
+  formData.append("titolo", document.getElementById("post-titolo").value);
+  formData.append("contenuto", document.getElementById("post-contenuto").value);
+  formData.append("solo_privato", document.getElementById("post-privato").checked ? "true" : "false");
+  if (file) {
+    formData.append("foto", file);
+  }
 
   const res = await fetch("/api/invia", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload)
+    body: formData
   });
   const data = await res.json();
   if (data.ok) {
     document.getElementById("post-titolo").value = "";
     document.getElementById("post-contenuto").value = "";
+    if (fileInput) fileInput.value = "";
     document.getElementById("box-nuovo-post").classList.add("hidden");
     if (window.turnstile) turnstile.reset();
     mostraEsito(data.messaggio);
