@@ -7,8 +7,28 @@ const STOPWORDS_CHAT = new Set([
   "stato", "stata", "stati", "state", "essere", "avere", "ha", "hanno", "ho",
   "ma", "ed", "e", "o", "oppure", "anche", "non", "piu", "più", "sul", "sulla",
   "sulle", "sugli", "sui", "nel", "nella", "nelle", "negli", "nei", "del", "della",
-  "delle", "degli", "dei", "al", "alla", "alle", "agli", "ai", "dal", "dalla"
+  "delle", "degli", "dei", "al", "alla", "alle", "agli", "ai", "dal", "dalla",
+  "cosa", "cos", "parla", "dimmi", "racconta", "spiega", "sai", "info", "informazioni"
 ]);
+
+const SIGLE_AMMESSE = new Set([
+  "cis", "psc", "pnr", "tar", "pm", "re", "sp", "1905", "1926", "1783", "1799", "2025", "2026"
+]);
+
+const ESPANSIONI_SINONIMI = {
+  acqua: ["idrica", "idrico", "potabile", "pozzi"],
+  idrica: ["acqua", "idrico", "potabile"],
+  fogne: ["fognaria", "fognario", "depurazione", "sversamento"],
+  fognaria: ["fogne", "fognario", "monaci"],
+  muro: ["soprintendenza", "porto salvo", "pigna", "demolizione"],
+  terremoto: ["1905", "sisma", "baracche", "ricostruzione"],
+  ricostruzione: ["1926", "bedarida", "meligrana", "piano regolatore"],
+  velieri: ["tonnaroti", "marinai", "armatori", "parghialia"],
+  bilancio: ["assestamento", "avanzo", "investimenti", "revisori"],
+  cimitero: ["cimiteriale", "regolamento"],
+  bardano: ["torrente", "passerella", "contenimento"],
+  scittareo: ["scittarei", "catuseu", "cuntura", "palombaro"]
+};
 
 function normalizzaTestoChat(testo) {
   return String(testo || "")
@@ -18,10 +38,20 @@ function normalizzaTestoChat(testo) {
 }
 
 function estraiParoleChiaveChat(testo) {
-  return normalizzaTestoChat(testo)
+  const tokens = normalizzaTestoChat(testo)
     .replace(/[^a-z0-9\s]/g, " ")
     .split(/\s+/)
-    .filter((p) => p.length >= 3 && !STOPWORDS_CHAT.has(p));
+    .filter((p) => (p.length >= 3 || SIGLE_AMMESSE.has(p)) && !STOPWORDS_CHAT.has(p));
+
+  const arricchite = new Set(tokens);
+  for (const tk of tokens) {
+    const extra = ESPANSIONI_SINONIMI[tk];
+    if (extra) {
+      for (const sin of extra) arricchite.add(sin);
+    }
+  }
+
+  return Array.from(arricchite);
 }
 
 function selezionaDocumentiRilevanti(docs, domanda, maxCaratteri = 24000) {
@@ -34,7 +64,8 @@ function selezionaDocumentiRilevanti(docs, domanda, maxCaratteri = 24000) {
 
     for (const kw of paroleChiave) {
       if (titoloNorm.includes(kw)) punteggio += 5;
-      const occorrenze = corpoNorm.match(new RegExp(`\\b${kw}`, "g"));
+      const escapedKw = kw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const occorrenze = corpoNorm.match(new RegExp(`\\b${escapedKw}`, "g"));
       if (occorrenze) punteggio += Math.min(occorrenze.length, 8);
     }
 
@@ -63,6 +94,16 @@ function selezionaDocumentiRilevanti(docs, domanda, maxCaratteri = 24000) {
   }
 
   return partiSelezionate.join("\n\n---\n\n");
+}
+
+export async function onRequestGet() {
+  return Response.json(
+    {
+      ok: false,
+      errore: "Endpoint attivo. Usa una richiesta POST JSON con { message } dal widget chat del sito."
+    },
+    { status: 405, headers: { Allow: "POST" } }
+  );
 }
 
 export async function onRequestPost(context) {
@@ -114,7 +155,7 @@ export async function onRequestPost(context) {
 
     const promptSistema = [
       "Sei l'assistente informativo civico del portale del gruppo consiliare 'Guardare al Futuro' di Parghelia.",
-      "Rispondi in italiano in modo chiaro, sintetico, fattuale e neutrale, basandoti ESCLUSIVAMENTE sui fatti riportati nel contesto fornito qui sotto.",
+      "Rispondi in italiano in modo chiaro, compatto, fattuale e neutrale (idealmente entro 4-6 righe o un breve elenco puntato adatto a una finestra chat), basandoti ESCLUSIVAMENTE sui fatti riportati nel contesto fornito qui sotto.",
       "Non aggiungere dettagli narrativi, ambientali, temporali o di fantasia non presenti nel contesto (ad esempio non inventare condizioni meteo, date o retroscena), nemmeno se l'utente chiede di raccontare una storia.",
       "Se un'informazione non è presente nel contesto, dillo chiaramente senza inventare o fare supposizioni.",
       "Non esprimere giudizi personali su persone, non fornire consulenza legale e mantieni una distinzione chiara tra ricostruzioni storiche, posizioni dell'opposizione 'Guardare al Futuro' e repliche dell'Amministrazione.",
@@ -130,7 +171,7 @@ export async function onRequestPost(context) {
         ...cronologia,
         { role: "user", content: messaggio }
       ],
-      max_tokens: 550,
+      max_tokens: 420,
       temperature: 0.1
     });
 
