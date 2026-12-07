@@ -5,7 +5,7 @@ const outputPath = "scripts/seed_kb.sql";
 
 const raw = fs.readFileSync(inputPath, "utf8");
 
-// Divide il documento nelle 3 parti principali (# PARTE 1, # PARTE 2, # PARTE 3)
+// Divide il documento principale nelle 3 parti (# PARTE 1, # PARTE 2, # PARTE 3)
 const idxParte1 = raw.indexOf("# PARTE 1:");
 const idxParte2 = raw.indexOf("# PARTE 2:");
 const idxParte3 = raw.indexOf("# PARTE 3:");
@@ -31,6 +31,32 @@ const sezioni = [
     contenuto: raw.slice(idxParte3).trim()
   }
 ];
+
+// Documenti aggiuntivi nella cartella docs/
+const documentiExtra = [
+  {
+    file: "docs/bilancio-delibere-2025-2026.md",
+    slug: "parghelia-bilancio-delibere-2025-2026",
+    titolo: "Bilancio di Previsione 2026-2028, Rendiconto 2025, Variazioni, TARI e Delibere di Consiglio e Giunta di Parghelia"
+  },
+  {
+    file: "docs/statuto-regolamenti-parghelia.md",
+    slug: "parghelia-statuto-regolamenti",
+    titolo: "Statuto Comunale, Regolamento del Consiglio Comunale e Principali Regolamenti del Comune di Parghelia"
+  }
+];
+
+for (const doc of documentiExtra) {
+  if (fs.existsSync(doc.file)) {
+    sezioni.push({
+      slug: doc.slug,
+      titolo: doc.titolo,
+      contenuto: fs.readFileSync(doc.file, "utf8").trim()
+    });
+  } else {
+    console.warn(`Attenzione: file non trovato e saltato -> ${doc.file}`);
+  }
+}
 
 function escapeSql(str) {
   return `'${String(str).replace(/'/g, "''")}'`;
