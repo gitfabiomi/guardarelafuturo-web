@@ -16,4 +16,4 @@ binding = "AI"
 
 [[r2_buckets]]
 binding = "FOTO_BUCKET"
-bucket_name = "NOME_DEL_TUO_BUCKET_R2"
+bucket_name = "guardarelafuturo-foto"
