@@ -24,11 +24,39 @@ async function leggiBufferEntroLimite(request, maxBytes) {
   if (!headerContentLengthEntroLimite(request, maxBytes)) {
     return { ok: false, status: 413, errore: "Richiesta troppo grande." };
   }
-  const buf = await request.arrayBuffer();
-  if (buf.byteLength > maxBytes) {
-    return { ok: false, status: 413, errore: "Richiesta troppo grande." };
+
+  if (!request.body) {
+    return { ok: true, buffer: new ArrayBuffer(0) };
   }
-  return { ok: true, buffer: buf };
+
+  const reader = request.body.getReader();
+  const chunks = [];
+  let totale = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value && value.byteLength > 0) {
+        totale += value.byteLength;
+        if (totale > maxBytes) {
+          await reader.cancel("Limite dimensione superato").catch(() => {});
+          return { ok: false, status: 413, errore: "Richiesta troppo grande." };
+        }
+        chunks.push(value);
+      }
+    }
+  } catch {
+    return { ok: false, status: 400, errore: "Errore lettura corpo richiesta." };
+  }
+
+  const out = new Uint8Array(totale);
+  let offset = 0;
+  for (const c of chunks) {
+    out.set(c, offset);
+    offset += c.length;
+  }
+  return { ok: true, buffer: out.buffer };
 }
 
 async function leggiJsonEntroLimite(request, maxBytes = MAX_JSON_BODY_BYTES) {
@@ -500,7 +528,6 @@ async function handleInviaPost(request, env) {
       bufferFoto = mimeRealeFoto === "image/jpeg" ? rimuoviExifJpeg(rawBuffer) : rawBuffer;
     }
 
-    // 1. Verifica Turnstile
     const formData = new FormData();
     formData.append("secret", env.TURNSTILE_SECRET_KEY || "");
     formData.append("response", token_turnstile || "");
@@ -518,7 +545,6 @@ async function handleInviaPost(request, env) {
       );
     }
 
-    // 2. Moderazione preventiva e oscuramento dati personali su titolo e testo con Workers AI (Llama)
     const promptSistema = `Sei il moderatore civico del Comune di Parghelia. Analizza titolo e messaggio inviati da un cittadino.
 Rispondi SOLO con un JSON valido con queste 5 chiavi:
 - "blocca": booleano (true se contiene insulti gravi, minacce, turpiloquio o spam commerciale)
@@ -1084,7 +1110,7 @@ async function handleAdminGet(request, env) {
   ).all();
 
   const segnalazioniPrivate = await env.DB.prepare(
-    "SELECT id, categoria, titolo, contenuto, foto_key, solo_privato, stato, esito_ai, creato_il FROM post WHERE solo_privato = 1 AND stato NOT IN ('scartato', 'archiviata') ORDER BY creato_il DESC LIMIT 50"
+    "SELECT id, categoria, titolo, contenuto, foto_key, solo_privato, stato, esito_ai, creato_il FROM post WHERE solo_privato = 1 AND stato != 'scartato' ORDER BY creato_il DESC LIMIT 50"
   ).all();
 
   return Response.json({
