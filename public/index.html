@@ -198,7 +198,7 @@
       border-radius: 8px;
       font-weight: 600;
       font-size: 0.92rem;
-      margin: 8px 0 18px;
+      margin: 4px 0 16px;
       transition: background-color 0.2s;
     }
 
@@ -256,22 +256,21 @@
       border-top: 3px solid var(--accent);
     }
 
-    .gruppo-box h2 {
-      margin-top: 0;
-    }
-
-    .gruppo-box p {
-      color: var(--muted);
-      font-size: 0.92rem;
-      max-width: 600px;
-      margin: 0 auto 12px;
-    }
-
     .fb-wrap {
       margin: 0 auto;
       max-width: 500px;
+      height: 540px;
       overflow: hidden;
-      border-radius: 8px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #fff;
+    }
+
+    .fb-wrap iframe {
+      margin-top: -265px;
+      width: 100%;
+      height: 820px;
+      border: none;
     }
 
     footer {
@@ -345,23 +344,16 @@
       <div id="lista-post">Caricamento messaggi...</div>
     </section>
 
-    <!-- DESCRIZIONE GRUPPO & ULTIMI POST FACEBOOK -->
+    <!-- ULTIMI POST FACEBOOK -->
     <section class="card gruppo-box">
-      <h2>Gruppo Consiliare "Guardare al Futuro" – Parghelia</h2>
-      <p>
-        Spazio civico aperto ai cittadini di Parghelia per condividere proposte, segnalare criticità del territorio e restare aggiornati sull'attività del gruppo consiliare.
-      </p>
       <a href="https://www.facebook.com/guardarealfuturo2023/" target="_blank" rel="noopener noreferrer" class="btn-fb">
         Seguici su Facebook
       </a>
 
       <div class="fb-wrap">
         <iframe
-          src="https://www.facebook.com/plugins/page.php?href=https%3A%2F%2Fwww.facebook.com%2Fguardarealfuturo2023%2F&tabs=timeline&width=500&height=420&small_header=true&adapt_container_width=true&hide_cover=false&show_facepile=false"
-          width="500"
-          height="420"
-          style="border:none; overflow:hidden; max-width:100%;"
-          scrolling="no"
+          src="https://www.facebook.com/plugins/page.php?href=https%3A%2F%2Fwww.facebook.com%2Fguardarealfuturo2023%2F&tabs=timeline&width=500&height=820&small_header=true&adapt_container_width=true&hide_cover=true&show_facepile=false"
+          scrolling="yes"
           frameborder="0"
           allowfullscreen="true"
           allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share">
