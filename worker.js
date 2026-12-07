@@ -54,7 +54,7 @@ async function verificaAdmin(request, env) {
 async function handleContenutiGet(env) {
   try {
     const notizie = await env.DB.prepare(
-      "SELECT id, titolo, contenuto, categoria, commenti_abilitati, creato_il FROM notizie ORDER BY creato_il DESC LIMIT 30"
+      "SELECT id, titolo, contenuto, categoria, commenti_abilitati, creato_il FROM notizie WHERE IFNULL(visibile, 1) = 1 ORDER BY creato_il DESC LIMIT 30"
     ).all();
 
     const post = await env.DB.prepare(
@@ -137,7 +137,7 @@ Rispondi SOLO con un JSON valido con queste 4 chiavi:
         const matchJson = rawText.match(/\{[\s\S]*\}/);
         if (matchJson) {
           const analisi = JSON.parse(matchJson[0]);
-          if (analisi.blocca) statoIniziale = "scartato";
+          // Tutti i messaggi restano "in_attesa" così puoi leggerli anche se segnalati dall'AI
           if (analisi.dati_personali && analisi.testo_pulito) {
             testoFinale = analisi.testo_pulito;
           }
@@ -259,6 +259,10 @@ async function handleAdminGet(request, env) {
   const admin = await verificaAdmin(request, env);
   if (!admin) return Response.json({ ok: false, errore: "Non autorizzato" }, { status: 401 });
 
+  const notizie = await env.DB.prepare(
+    "SELECT id, categoria, titolo, IFNULL(visibile, 1) AS visibile, creato_il FROM notizie ORDER BY creato_il DESC LIMIT 50"
+  ).all();
+
   const postInAttesa = await env.DB.prepare(
     "SELECT id, categoria, titolo, contenuto, solo_privato, esito_ai, creato_il FROM post WHERE stato = 'in_attesa' ORDER BY creato_il ASC"
   ).all();
@@ -274,6 +278,7 @@ async function handleAdminGet(request, env) {
   return Response.json({
     ok: true,
     admin,
+    notizie: notizie.results || [],
     postInAttesa: postInAttesa.results || [],
     commentiInAttesa: commentiInAttesa.results || [],
     segnalazioniPrivate: segnalazioniPrivate.results || []
@@ -293,9 +298,17 @@ async function handleAdminPost(request, env) {
       return Response.json({ ok: false, errore: "Titolo e testo obbligatori" }, { status: 400 });
     }
     await env.DB.prepare(
-      "INSERT INTO notizie (titolo, contenuto, categoria, commenti_abilitati, creato_il) VALUES (?, ?, ?, ?, ?)"
+      "INSERT INTO notizie (titolo, contenuto, categoria, commenti_abilitati, visibile, creato_il) VALUES (?, ?, ?, ?, 1, ?)"
     )
       .bind(titolo.trim(), contenuto.trim(), categoria || "Comunicato", commenti_abilitati ? 1 : 0, new Date().toISOString())
+      .run();
+    return Response.json({ ok: true });
+  }
+
+  if (azione === "toggle_notizia") {
+    const { id, visibile } = body;
+    await env.DB.prepare("UPDATE notizie SET visibile = ? WHERE id = ?")
+      .bind(visibile ? 1 : 0, Number(id))
       .run();
     return Response.json({ ok: true });
   }
