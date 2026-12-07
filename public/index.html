@@ -6,42 +6,268 @@
   <title>Parghelia Civica – Guardare al Futuro</title>
   <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
   <style>
-    :root { --primary: #0f4c81; --bg: #f4f6f9; --card: #ffffff; --text: #1f2937; --muted: #6b7280; --border: #e5e7eb; }
-    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    body { margin: 0; background: var(--bg); color: var(--text); padding-bottom: 60px; }
-    header { background: var(--primary); color: #fff; padding: 16px; position: sticky; top: 0; z-index: 10; box-shadow: 0 2px 6px rgba(0,0,0,0.12); }
-    header h1 { margin: 0; font-size: 1.2rem; }
-    header p { margin: 4px 0 0; font-size: 0.85rem; opacity: 0.9; }
-    .tabs { display: flex; background: #fff; border-bottom: 1px solid var(--border); position: sticky; top: 68px; z-index: 9; }
-    .tab { flex: 1; padding: 12px; text-align: center; font-weight: 600; border: none; background: none; cursor: pointer; color: var(--muted); border-bottom: 3px solid transparent; }
-    .tab.active { color: var(--primary); border-bottom-color: var(--primary); }
-    main { max-width: 680px; margin: 16px auto; padding: 0 12px; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px; margin-bottom: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04); }
-    .badge { display: inline-block; font-size: 0.75rem; font-weight: 600; padding: 2px 8px; border-radius: 99px; background: #e0f2fe; color: #0369a1; margin-bottom: 6px; }
-    .meta { font-size: 0.78rem; color: var(--muted); margin-bottom: 8px; }
-    h2 { margin: 4px 0 8px; font-size: 1.05rem; }
-    p { margin: 0 0 10px; line-height: 1.45; white-space: pre-line; }
-    .btn { background: var(--primary); color: #fff; border: none; padding: 10px 14px; border-radius: 8px; font-weight: 600; cursor: pointer; width: 100%; font-size: 0.95rem; }
-    .btn-sm { padding: 6px 10px; font-size: 0.82rem; width: auto; background: #eef2ff; color: var(--primary); }
-    input, select, textarea { width: 100%; padding: 10px; margin-bottom: 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.95rem; }
-    .commenti-box { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
-    .commento { background: #f9fafb; border-left: 3px solid var(--primary); padding: 8px 10px; border-radius: 6px; margin-bottom: 8px; font-size: 0.9rem; }
-    .hidden { display: none; }
-    .alert { padding: 10px; border-radius: 8px; margin-bottom: 12px; font-size: 0.9rem; background: #dcfce7; color: #166534; }
-    footer { text-align: center; font-size: 0.8rem; color: var(--muted); margin-top: 30px; }
-    footer a { color: var(--muted); text-decoration: none; }
+    :root {
+      --primary: #1b2f5c;
+      --accent: #f2c922;
+      --accent-hover: #ddb514;
+      --card: rgba(255, 255, 255, 0.96);
+      --text: #1a1a1a;
+      --muted: #556070;
+      --border: #e2e8f0;
+    }
+
+    * {
+      box-sizing: border-box;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    body {
+      margin: 0;
+      color: var(--text);
+      padding-bottom: 60px;
+      min-height: 100vh;
+      background-image:
+        linear-gradient(rgba(255, 255, 255, 0.84), rgba(255, 255, 255, 0.90)),
+        url('/sfondo.png');
+      background-size: cover;
+      background-position: center;
+      background-attachment: fixed;
+    }
+
+    .sticky-top {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
+    }
+
+    header {
+      background: var(--primary);
+      border-bottom: 4px solid var(--accent);
+      color: #fff;
+      padding: 12px 16px;
+    }
+
+    .header-inner {
+      max-width: 760px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .logo {
+      width: 54px;
+      height: 54px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 2px solid var(--accent);
+      flex-shrink: 0;
+      background: #fff;
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 1.2rem;
+      letter-spacing: 0.4px;
+      line-height: 1.2;
+    }
+
+    header p {
+      margin: 3px 0 0;
+      font-size: 0.85rem;
+      color: #d1d9e6;
+    }
+
+    .tabs {
+      display: flex;
+      background: rgba(255, 255, 255, 0.98);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .tab {
+      flex: 1;
+      padding: 12px;
+      text-align: center;
+      font-weight: 600;
+      font-size: 0.95rem;
+      border: none;
+      background: none;
+      cursor: pointer;
+      color: var(--muted);
+      border-bottom: 3px solid transparent;
+      transition: color 0.2s, border-color 0.2s;
+    }
+
+    .tab.active {
+      color: var(--primary);
+      border-bottom-color: var(--accent);
+    }
+
+    main {
+      max-width: 760px;
+      margin: 20px auto;
+      padding: 0 14px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid rgba(27, 47, 92, 0.08);
+      border-radius: 12px;
+      padding: 18px;
+      margin-bottom: 16px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+    }
+
+    .badge {
+      display: inline-block;
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 3px 10px;
+      border-radius: 99px;
+      background: #e8eef8;
+      color: var(--primary);
+      margin-bottom: 8px;
+    }
+
+    .meta {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    h2 {
+      margin: 4px 0 8px;
+      font-size: 1.1rem;
+      color: var(--primary);
+    }
+
+    p {
+      margin: 0 0 10px;
+      line-height: 1.5;
+      white-space: pre-line;
+    }
+
+    .btn {
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      padding: 11px 16px;
+      border-radius: 8px;
+      font-weight: 600;
+      cursor: pointer;
+      width: 100%;
+      font-size: 0.95rem;
+      transition: background-color 0.2s;
+    }
+
+    .btn:hover {
+      background: #142447;
+    }
+
+    .btn-cta {
+      background: var(--accent);
+      color: var(--text);
+      border-radius: 999px;
+      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.12);
+    }
+
+    .btn-cta:hover {
+      background: var(--accent-hover);
+    }
+
+    .btn-sm {
+      padding: 6px 12px;
+      font-size: 0.82rem;
+      width: auto;
+      background: #e8eef8;
+      color: var(--primary);
+      border-radius: 6px;
+    }
+
+    .btn-sm:hover {
+      background: #d7e2f3;
+    }
+
+    input, select, textarea {
+      width: 100%;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.95rem;
+      background: #fff;
+    }
+
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--primary);
+    }
+
+    .commenti-box {
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+    }
+
+    .commento {
+      background: #f8fafc;
+      border-left: 3px solid var(--accent);
+      padding: 8px 12px;
+      border-radius: 6px;
+      margin-bottom: 8px;
+      font-size: 0.9rem;
+    }
+
+    .hidden {
+      display: none;
+    }
+
+    .alert {
+      padding: 12px;
+      border-radius: 8px;
+      margin-bottom: 14px;
+      font-size: 0.9rem;
+      background: #dcfce7;
+      color: #166534;
+      border: 1px solid #bbf7d0;
+    }
+
+    footer {
+      text-align: center;
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-top: 32px;
+    }
+
+    footer a {
+      color: var(--primary);
+      text-decoration: none;
+      font-weight: 500;
+    }
+
+    footer a:hover {
+      text-decoration: underline;
+    }
   </style>
 </head>
 <body>
-  <header>
-    <h1>Parghelia Civica</h1>
-    <p>Spazio aperto e anonimo per i cittadini – Guardare al Futuro</p>
-  </header>
+  <div class="sticky-top">
+    <header>
+      <div class="header-inner">
+        <img src="/logo.jpg" alt="Logo Guardare al Futuro" class="logo" />
+        <div>
+          <h1>GUARDARE AL FUTURO</h1>
+          <p>Parghelia Civica – Spazio aperto e anonimo per i cittadini</p>
+        </div>
+      </div>
+    </header>
 
-  <nav class="tabs">
-    <button class="tab active" onclick="mostraSezione('notizie', this)">Notizie</button>
-    <button class="tab" onclick="mostraSezione('piazza', this)">Piazza & Segnalazioni</button>
-  </nav>
+    <nav class="tabs">
+      <button class="tab active" onclick="mostraSezione('notizie', this)">Notizie</button>
+      <button class="tab" onclick="mostraSezione('piazza', this)">Piazza & Segnalazioni</button>
+    </nav>
+  </div>
 
   <main>
     <div id="esito-globale" class="alert hidden"></div>
@@ -53,7 +279,7 @@
 
     <!-- SEZIONE 2: PIAZZA / POST ANONIMI -->
     <section id="sez-piazza" class="hidden">
-      <button class="btn" style="margin-bottom: 14px;" onclick="toggleFormPost()">+ Scrivi un post o una segnalazione anonima</button>
+      <button class="btn btn-cta" style="margin-bottom: 16px;" onclick="toggleFormPost()">+ Scrivi un post o una segnalazione anonima</button>
 
       <div id="box-nuovo-post" class="card hidden">
         <h2>Nuovo contributo anonimo</h2>
@@ -71,7 +297,7 @@
           <input type="checkbox" id="post-privato" style="width:auto; margin:0;" />
           Invia solo in privato ai consiglieri (non pubblicare sul feed)
         </label>
-        <div class="cf-turnstile" data-sitekey=0x4AAAAAAGjET3jVeKaGQS9m></div>
+        <div class="cf-turnstile" data-sitekey="0x4AAAAAAGjET3jVeKaGQS9m"></div>
         <button class="btn" style="margin-top:10px;" onclick="inviaPost()">Invia in anonimato</button>
       </div>
 
