@@ -33,26 +33,36 @@ Rispondi SOLO con un JSON valido con queste 4 chiavi:
     let testoFinale = contenuto.trim();
 
     try {
-      const aiResponse = await env.AI.run("@cf/meta/llama-3.1-8b-instruct", {
-        messages: [
-          { role: "system", content: promptSistema },
-          { role: "user", content: `Titolo: ${titolo || "-"}\nTesto: ${testoFinale}` }
-        ]
-      });
+      if (!env.AI) {
+        esitoAi = "[ERRORE AI] Binding 'AI' non configurato su Cloudflare";
+      } else {
+        const aiResponse = await env.AI.run("@cf/meta/llama-3.1-8b-instruct", {
+          messages: [
+            { role: "system", content: promptSistema },
+            { role: "user", content: `Titolo: ${titolo || "-"}\nTesto: ${testoFinale}` }
+          ]
+        });
 
-      const matchJson = aiResponse.response.match(/\{[\s\S]*\}/);
-      if (matchJson) {
-        const analisi = JSON.parse(matchJson[0]);
-        if (analisi.blocca) {
-          statoIniziale = "scartato";
+        const rawText = typeof aiResponse?.response === "string"
+          ? aiResponse.response
+          : JSON.stringify(aiResponse?.response || aiResponse || "");
+
+        const matchJson = rawText.match(/\{[\s\S]*\}/);
+        if (matchJson) {
+          const analisi = JSON.parse(matchJson[0]);
+          if (analisi.blocca) {
+            statoIniziale = "scartato";
+          }
+          if (analisi.dati_personali && analisi.testo_pulito) {
+            testoFinale = analisi.testo_pulito;
+          }
+          esitoAi = `${analisi.blocca ? "[BLOCCATO AI]" : "[OK AI]"} ${analisi.dati_personali ? "(Dati oscurati) " : ""}${analisi.sintesi || ""}`;
+        } else {
+          esitoAi = `[ERRORE AI] Risposta non JSON: ${rawText.slice(0, 120)}`;
         }
-        if (analisi.dati_personali && analisi.testo_pulito) {
-          testoFinale = analisi.testo_pulito;
-        }
-        esitoAi = `${analisi.blocca ? "[BLOCCATO AI]" : "[OK AI]"} ${analisi.dati_personali ? "(Dati oscurati) " : ""}${analisi.sintesi || ""}`;
       }
-    } catch (_) {
-      // Se Workers AI non risponde, il messaggio resta comunque sicuro in 'in_attesa'
+    } catch (aiErr) {
+      esitoAi = `[ERRORE AI] ${aiErr.message}`;
     }
 
     // 3. Salvataggio anonimo in D1
