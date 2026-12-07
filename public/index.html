@@ -90,6 +90,31 @@
       line-height: 1.4;
     }
 
+    .tabs {
+      display: flex;
+      background: rgba(255, 255, 255, 0.98);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .tab {
+      flex: 1;
+      padding: 12px;
+      text-align: center;
+      font-weight: 600;
+      font-size: 0.95rem;
+      border: none;
+      background: none;
+      cursor: pointer;
+      color: var(--muted);
+      border-bottom: 3px solid transparent;
+      transition: color 0.2s, border-color 0.2s;
+    }
+
+    .tab.active {
+      color: var(--primary);
+      border-bottom-color: var(--accent);
+    }
+
     main {
       max-width: 760px;
       margin: 20px auto;
@@ -103,17 +128,6 @@
       padding: 18px;
       margin-bottom: 16px;
       box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
-    }
-
-    .badge {
-      display: inline-block;
-      font-size: 0.75rem;
-      font-weight: 600;
-      padding: 3px 10px;
-      border-radius: 99px;
-      background: #e8eef8;
-      color: var(--primary);
-      margin-bottom: 8px;
     }
 
     .meta {
@@ -151,19 +165,6 @@
       background: #142447;
     }
 
-    .btn-sm {
-      padding: 6px 12px;
-      font-size: 0.82rem;
-      width: auto;
-      background: #e8eef8;
-      color: var(--primary);
-      border-radius: 6px;
-    }
-
-    .btn-sm:hover {
-      background: #d7e2f3;
-    }
-
     input, select, textarea {
       width: 100%;
       padding: 10px 12px;
@@ -185,21 +186,6 @@
       font-weight: 600;
       color: var(--primary);
       margin-bottom: 4px;
-    }
-
-    .commenti-box {
-      margin-top: 12px;
-      padding-top: 10px;
-      border-top: 1px solid var(--border);
-    }
-
-    .commento {
-      background: #f8fafc;
-      border-left: 3px solid var(--accent);
-      padding: 8px 12px;
-      border-radius: 6px;
-      margin-bottom: 8px;
-      font-size: 0.9rem;
     }
 
     .hidden {
@@ -411,7 +397,7 @@
         <img src="/logo.jpg" alt="Logo Guardare al Futuro" class="logo" />
         <div>
           <h1>GUARDARE AL FUTURO</h1>
-          <p>Parghelia Civica – Segnalazioni riservate e aggiornamenti</p>
+          <p>Parghelia Civica – Notizie e segnalazioni riservate ai consiglieri</p>
         </div>
       </div>
     </header>
@@ -419,45 +405,51 @@
     <div class="maintenance-banner">
       ⚠️ <strong>Sito in manutenzione:</strong> il portale è in fase di allestimento e non è ancora disponibile in tutte le sue funzionalità.
     </div>
+
+    <nav class="tabs">
+      <button class="tab active" onclick="mostraSezione('notizie', this)">Notizie</button>
+      <button class="tab" onclick="mostraSezione('piazza', this)">Segnalazioni riservate</button>
+    </nav>
   </div>
 
   <main>
     <div id="esito-globale" class="alert hidden"></div>
 
-    <!-- EVENTUALI COMUNICATI IN EVIDENZA (visibile solo se ci sono notizie pubblicate) -->
-    <div id="lista-notizie" class="hidden"></div>
-
-    <!-- SEGNALAZIONI RISERVATE AI CONSIGLIERI -->
-    <section class="card">
-      <h2>Invia una segnalazione riservata</h2>
-      <p class="meta">Le segnalazioni inviate non vengono pubblicate sul sito: restano riservate ai consiglieri di Guardare al Futuro per esame e attività istituzionale.</p>
-      <select id="post-categoria">
-        <option value="Acqua e Reti">Acqua e Reti</option>
-        <option value="Viabilità e Decoro">Viabilità e Decoro</option>
-        <option value="Ambiente e Rifiuti">Ambiente e Rifiuti</option>
-        <option value="Proposte e Idee">Proposte e Idee</option>
-        <option value="Segnalazione generica">Segnalazione generica</option>
-      </select>
-      <input type="text" id="post-titolo" placeholder="Titolo breve" maxlength="120" />
-      <textarea id="post-contenuto" rows="4" placeholder="Descrivi luogo, data e fatti in modo chiaro (evita dati personali non necessari)..."></textarea>
-      <label for="post-foto" class="foto-label">Allega una foto (opzionale – JPG, PNG, WebP, max 4 MB)</label>
-      <input type="file" id="post-foto" accept="image/jpeg,image/png,image/webp" />
-      <div class="cf-turnstile" data-sitekey="0x4AAAAAAGjET3jVeKaGQS9m"></div>
-      <button class="btn" style="margin-top:10px;" onclick="inviaPost()">Invia segnalazione riservata</button>
+    <!-- SEZIONE 1: NOTIZIE (SOLO PAGINA FACEBOOK) -->
+    <section id="sez-notizie">
+      <div class="card gruppo-box">
+        <div class="fb-wrap">
+          <iframe
+            src="https://www.facebook.com/plugins/page.php?href=https%3A%2F%2Fwww.facebook.com%2Fguardarealfuturo2023%2F&tabs=timeline&width=500&height=850&small_header=true&adapt_container_width=true&hide_cover=true&show_facepile=false"
+            scrolling="yes"
+            frameborder="0"
+            allowfullscreen="true"
+            allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share">
+          </iframe>
+        </div>
+      </div>
     </section>
 
-    <!-- ULTIMI POST FACEBOOK -->
-    <div class="card gruppo-box">
-      <div class="fb-wrap">
-        <iframe
-          src="https://www.facebook.com/plugins/page.php?href=https%3A%2F%2Fwww.facebook.com%2Fguardarealfuturo2023%2F&tabs=timeline&width=500&height=850&small_header=true&adapt_container_width=true&hide_cover=true&show_facepile=false"
-          scrolling="yes"
-          frameborder="0"
-          allowfullscreen="true"
-          allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share">
-        </iframe>
+    <!-- SEZIONE 2: SEGNALAZIONI RISERVATE AI CONSIGLIERI -->
+    <section id="sez-piazza" class="hidden">
+      <div class="card">
+        <h2>Invia una segnalazione riservata</h2>
+        <p class="meta">Le segnalazioni inviate non vengono pubblicate sul sito: restano riservate ai consiglieri di Guardare al Futuro per esame e attività istituzionale.</p>
+        <select id="post-categoria">
+          <option value="Acqua e Reti">Acqua e Reti</option>
+          <option value="Viabilità e Decoro">Viabilità e Decoro</option>
+          <option value="Ambiente e Rifiuti">Ambiente e Rifiuti</option>
+          <option value="Proposte e Idee">Proposte e Idee</option>
+          <option value="Segnalazione generica">Segnalazione generica</option>
+        </select>
+        <input type="text" id="post-titolo" placeholder="Titolo breve" maxlength="120" />
+        <textarea id="post-contenuto" rows="4" placeholder="Descrivi luogo, data e fatti in modo chiaro (evita dati personali non necessari)..."></textarea>
+        <label for="post-foto" class="foto-label">Allega una foto (opzionale – JPG, PNG, WebP, max 4 MB)</label>
+        <input type="file" id="post-foto" accept="image/jpeg,image/png,image/webp" />
+        <div class="cf-turnstile" data-sitekey="0x4AAAAAAGjET3jVeKaGQS9m"></div>
+        <button class="btn" style="margin-top:10px;" onclick="inviaPost()">Invia segnalazione riservata</button>
       </div>
-    </div>
+    </section>
 
     <footer>
       <a href="/admin.html">Area Moderazione</a>
