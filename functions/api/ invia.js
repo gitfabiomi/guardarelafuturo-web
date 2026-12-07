@@ -1,7 +1,7 @@
 export async function onRequestPost({ request, env }) {
   try {
     const body = await request.json();
-    const { tipo, token_turnstile, categoria, titolo, contenuto, solo_privato, target_tipo, target_id } = body;
+    const { tipo, token_turnstile, categoria, titolo, contenuto, target_tipo, target_id } = body;
 
     if (!contenuto || contenuto.trim().length < 5) {
       return Response.json({ ok: false, errore: "Testo troppo breve." }, { status: 400 });
@@ -65,7 +65,7 @@ Rispondi SOLO con un JSON valido con queste 4 chiavi:
       esitoAi = `[ERRORE AI] ${aiErr.message}`;
     }
 
-    // 3. Salvataggio anonimo in D1
+    // 3. Salvataggio anonimo in D1 (segnalazioni sempre riservate ai consiglieri)
     if (tipo === "post") {
       await env.DB.prepare(
         "INSERT INTO post (categoria, titolo, contenuto, solo_privato, stato, esito_ai) VALUES (?, ?, ?, ?, ?, ?)"
@@ -73,10 +73,15 @@ Rispondi SOLO con un JSON valido con queste 4 chiavi:
         (categoria || "Segnalazione").trim(),
         (titolo || "Segnalazione cittadino").trim(),
         testoFinale,
-        solo_privato ? 1 : 0,
+        1,
         statoIniziale,
         esitoAi
       ).run();
+
+      return Response.json({
+        ok: true,
+        messaggio: "Segnalazione inviata in modo riservato ai consiglieri."
+      });
     } else if (tipo === "commento") {
       await env.DB.prepare(
         "INSERT INTO commenti (target_tipo, target_id, contenuto, stato, esito_ai) VALUES (?, ?, ?, ?, ?)"
@@ -87,14 +92,14 @@ Rispondi SOLO con un JSON valido con queste 4 chiavi:
         statoIniziale,
         esitoAi
       ).run();
+
+      return Response.json({
+        ok: true,
+        messaggio: "Commento inviato! Sarà visibile dopo la verifica di moderazione."
+      });
     } else {
       return Response.json({ ok: false, errore: "Tipo contributo non valido." }, { status: 400 });
     }
-
-    return Response.json({
-      ok: true,
-      messaggio: "Contributo inviato in anonimato! Sarà visibile dopo la verifica di moderazione."
-    });
   } catch (err) {
     return Response.json({ ok: false, errore: err.message }, { status: 500 });
   }
