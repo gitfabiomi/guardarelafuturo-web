@@ -122,7 +122,7 @@ Rispondi SOLO con un JSON valido con queste 4 chiavi:
       if (!env.AI) {
         esitoAi = "[ERRORE AI] Binding 'AI' non configurato";
       } else {
-        const aiResp = await env.AI.run("@cf/meta/llama-3.1-8b-instruct", {
+        const aiResp = await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", {
           messages: [
             { role: "system", content: promptSistema },
             { role: "user", content: `Titolo: ${titolo || "-"}\nTesto: ${testoFinale}` }
