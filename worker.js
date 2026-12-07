@@ -49,7 +49,7 @@ async function verificaAdmin(request, env) {
 }
 
 // ==========================================
-// 2. API PUBBLICA: GET /api/contenuti
+// 2. API PUBBLICA: GET /api/contenuti & GET /api/foto/:key
 // ==========================================
 async function handleContenutiGet(env) {
   try {
@@ -58,7 +58,7 @@ async function handleContenutiGet(env) {
     ).all();
 
     const post = await env.DB.prepare(
-      "SELECT id, categoria, titolo, contenuto, creato_il FROM post WHERE stato = 'approvato' AND solo_privato = 0 ORDER BY creato_il DESC LIMIT 50"
+      "SELECT id, categoria, titolo, contenuto, foto_key, creato_il FROM post WHERE stato = 'approvato' AND solo_privato = 0 ORDER BY creato_il DESC LIMIT 50"
     ).all();
 
     const commenti = await env.DB.prepare(
@@ -76,22 +76,91 @@ async function handleContenutiGet(env) {
   }
 }
 
+async function handleFotoGet(url, env) {
+  try {
+    if (!env.FOTO_BUCKET) {
+      return new Response("Storage foto non configurato", { status: 503 });
+    }
+    const key = decodeURIComponent(url.pathname.replace(/^\/api\/foto\//, ""));
+    if (!key || !/^[a-zA-Z0-9._-]+$/.test(key)) {
+      return new Response("Chiave foto non valida", { status: 400 });
+    }
+
+    const obj = await env.FOTO_BUCKET.get(key);
+    if (!obj) {
+      return new Response("Foto non trovata", { status: 404 });
+    }
+
+    const headers = new Headers();
+    headers.set("Content-Type", obj.httpMetadata?.contentType || "image/jpeg");
+    headers.set("Cache-Control", "public, max-age=86400");
+    return new Response(obj.body, { headers });
+  } catch (err) {
+    return new Response("Errore recupero foto: " + err.message, { status: 500 });
+  }
+}
+
 // ==========================================
 // 3. API PUBBLICA: POST /api/invia
 // ==========================================
+const TIPI_IMMAGINE_AMMESSI = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp"
+};
+const MAX_FOTO_BYTES = 4 * 1024 * 1024; // 4 MB
+
 async function handleInviaPost(request, env) {
   try {
-    const body = await request.json();
+    const contentType = request.headers.get("Content-Type") || "";
+    let body = {};
+    let fileFoto = null;
+
+    if (contentType.includes("multipart/form-data")) {
+      const form = await request.formData();
+      body = {
+        tipo: form.get("tipo"),
+        token_turnstile: form.get("token_turnstile"),
+        categoria: form.get("categoria"),
+        titolo: form.get("titolo"),
+        contenuto: form.get("contenuto"),
+        solo_privato: form.get("solo_privato") === "true" || form.get("solo_privato") === "1",
+        target_tipo: form.get("target_tipo"),
+        target_id: form.get("target_id")
+      };
+      const candidato = form.get("foto");
+      if (candidato && typeof candidato === "object" && candidato.size > 0) {
+        fileFoto = candidato;
+      }
+    } else {
+      body = await request.json();
+    }
+
     const { tipo, token_turnstile, categoria, titolo, contenuto, solo_privato, target_tipo, target_id } = body;
 
-    if (!contenuto || contenuto.trim().length < 5) {
+    if (!contenuto || String(contenuto).trim().length < 5) {
       return Response.json({ ok: false, errore: "Il testo è troppo corto." }, { status: 400 });
     }
-    if (contenuto.trim().length > 3000) {
+    if (String(contenuto).trim().length > 3000) {
       return Response.json({ ok: false, errore: "Il testo supera il limite massimo di 3000 caratteri." }, { status: 400 });
     }
-    if (titolo && titolo.trim().length > 150) {
+    if (titolo && String(titolo).trim().length > 150) {
       return Response.json({ ok: false, errore: "Il titolo supera il limite massimo di 150 caratteri." }, { status: 400 });
+    }
+
+    if (fileFoto) {
+      if (tipo !== "post") {
+        return Response.json({ ok: false, errore: "Puoi allegare una foto solo alle segnalazioni o ai post." }, { status: 400 });
+      }
+      if (!TIPI_IMMAGINE_AMMESSI[fileFoto.type]) {
+        return Response.json({ ok: false, errore: "Formato foto non supportato. Usa JPG, PNG o WebP." }, { status: 400 });
+      }
+      if (fileFoto.size > MAX_FOTO_BYTES) {
+        return Response.json({ ok: false, errore: "La foto supera il limite massimo di 4 MB." }, { status: 400 });
+      }
+      if (!env.FOTO_BUCKET) {
+        return Response.json({ ok: false, errore: "Bucket foto R2 non collegato al Worker." }, { status: 500 });
+      }
     }
 
     // 1. Verifica Turnstile
@@ -122,7 +191,7 @@ Rispondi SOLO con un JSON valido con queste 4 chiavi:
 
     let statoIniziale = "in_attesa";
     let esitoAi = "Da verificare manualmente";
-    let testoFinale = contenuto.trim();
+    let testoFinale = String(contenuto).trim();
 
     try {
       if (!env.AI) {
@@ -158,13 +227,33 @@ Rispondi SOLO con un JSON valido con queste 4 chiavi:
     const adesso = new Date().toISOString();
 
     if (tipo === "post") {
-      if (!titolo || titolo.trim().length < 3) {
+      if (!titolo || String(titolo).trim().length < 3) {
         return Response.json({ ok: false, errore: "Inserisci un titolo valido." }, { status: 400 });
       }
+
+      let fotoKey = null;
+      if (fileFoto) {
+        const ext = TIPI_IMMAGINE_AMMESSI[fileFoto.type];
+        const randomId = crypto.randomUUID().slice(0, 8);
+        fotoKey = `post-${Date.now()}-${randomId}.${ext}`;
+        await env.FOTO_BUCKET.put(fotoKey, fileFoto.stream(), {
+          httpMetadata: { contentType: fileFoto.type }
+        });
+      }
+
       await env.DB.prepare(
-        "INSERT INTO post (categoria, titolo, contenuto, solo_privato, stato, esito_ai, creato_il) VALUES (?, ?, ?, ?, ?, ?, ?)"
+        "INSERT INTO post (categoria, titolo, contenuto, foto_key, solo_privato, stato, esito_ai, creato_il) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
       )
-        .bind(categoria || "Segnalazione generica", titolo.trim(), testoFinale, solo_privato ? 1 : 0, statoIniziale, esitoAi, adesso)
+        .bind(
+          categoria || "Segnalazione generica",
+          String(titolo).trim(),
+          testoFinale,
+          fotoKey,
+          solo_privato ? 1 : 0,
+          statoIniziale,
+          esitoAi,
+          adesso
+        )
         .run();
 
       return Response.json({
@@ -269,11 +358,11 @@ async function handleAdminGet(request, env) {
   ).all();
 
   const postInAttesa = await env.DB.prepare(
-    "SELECT id, categoria, titolo, contenuto, solo_privato, esito_ai, creato_il FROM post WHERE stato = 'in_attesa' ORDER BY creato_il ASC"
+    "SELECT id, categoria, titolo, contenuto, foto_key, solo_privato, esito_ai, creato_il FROM post WHERE stato = 'in_attesa' ORDER BY creato_il ASC"
   ).all();
 
   const postGestiti = await env.DB.prepare(
-    "SELECT id, categoria, titolo, contenuto, stato, creato_il FROM post WHERE solo_privato = 0 AND stato IN ('approvato', 'nascosto') ORDER BY creato_il DESC LIMIT 50"
+    "SELECT id, categoria, titolo, contenuto, foto_key, stato, creato_il FROM post WHERE solo_privato = 0 AND stato IN ('approvato', 'nascosto') ORDER BY creato_il DESC LIMIT 50"
   ).all();
 
   const commentiInAttesa = await env.DB.prepare(
@@ -281,7 +370,7 @@ async function handleAdminGet(request, env) {
   ).all();
 
   const segnalazioniPrivate = await env.DB.prepare(
-    "SELECT id, categoria, titolo, contenuto, creato_il FROM post WHERE solo_privato = 1 AND stato != 'scartato' ORDER BY creato_il DESC LIMIT 50"
+    "SELECT id, categoria, titolo, contenuto, foto_key, creato_il FROM post WHERE solo_privato = 1 AND stato != 'scartato' ORDER BY creato_il DESC LIMIT 50"
   ).all();
 
   return Response.json({
@@ -341,11 +430,16 @@ async function handleAdminPost(request, env) {
 
   if (azione === "elimina_post") {
     const { id } = body;
+    const postId = Number(id);
+    const record = await env.DB.prepare("SELECT foto_key FROM post WHERE id = ?").bind(postId).first();
+    if (record?.foto_key && env.FOTO_BUCKET) {
+      await env.FOTO_BUCKET.delete(record.foto_key);
+    }
     await env.DB.prepare("DELETE FROM commenti WHERE target_tipo = 'post' AND target_id = ?")
-      .bind(Number(id))
+      .bind(postId)
       .run();
     await env.DB.prepare("DELETE FROM post WHERE id = ?")
-      .bind(Number(id))
+      .bind(postId)
       .run();
     return Response.json({ ok: true });
   }
@@ -379,6 +473,8 @@ export default {
 
     if (url.pathname === "/api/contenuti" && request.method === "GET") {
       response = await handleContenutiGet(env);
+    } else if (url.pathname.startsWith("/api/foto/") && request.method === "GET") {
+      response = await handleFotoGet(url, env);
     } else if (url.pathname === "/api/invia" && request.method === "POST") {
       response = await handleInviaPost(request, env);
     } else if (url.pathname === "/api/auth" && request.method === "GET") {
