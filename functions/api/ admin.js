@@ -20,6 +20,7 @@
     .tag { display: inline-block; font-size: 0.75rem; font-weight: 600; padding: 2px 8px; border-radius: 99px; margin-left: 6px; }
     .tag-vis { background: #dcfce7; color: #166534; }
     .tag-nas { background: #fee2e2; color: #991b1b; }
+    .foto-anteprima { width: 100%; max-height: 280px; object-fit: cover; border-radius: 8px; margin: 8px 0 10px; border: 1px solid #e5e7eb; }
     .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
     .hidden { display: none; }
   </style>
@@ -79,6 +80,11 @@
         .replace(/'/g, "&#39;");
     }
 
+    function renderFotoAdmin(fotoKey, titolo) {
+      if (!fotoKey) return "";
+      return `<img src="/api/foto/${encodeURIComponent(fotoKey)}" alt="Allegato: ${esc(titolo)}" class="foto-anteprima" loading="lazy" />`;
+    }
+
     async function caricaAdmin() {
       const res = await fetch("/api/admin");
       if (res.status === 401) return;
@@ -117,6 +123,7 @@
               <div class="card">
                 <div class="ai-note"><strong>Analisi AI:</strong> ${esc(p.esito_ai || "-")}</div>
                 <strong>[${esc(p.categoria)}] ${esc(p.titolo)}</strong> ${p.solo_privato ? "<em>(Segnalazione privata)</em>" : ""}
+                ${renderFotoAdmin(p.foto_key, p.titolo)}
                 <textarea id="edit-post-${id}" rows="3" style="margin-top:8px;">${esc(p.contenuto)}</textarea>
                 <button class="btn btn-ok" onclick="modera('modera_post', ${id}, 'approvato')">Approva</button>
                 <button class="btn btn-no" onclick="modera('modera_post', ${id}, 'scartato')">Scarta</button>
@@ -139,6 +146,7 @@
                   <div style="font-size:0.8rem; color:#6b7280; margin-top:4px;">${esc(dataStr)}</div>
                 </div>
                 <p style="white-space:pre-line; margin:10px 0 0; font-size:0.92rem;">${esc(p.contenuto)}</p>
+                ${renderFotoAdmin(p.foto_key, p.titolo)}
                 <div class="actions">
                   <button class="btn ${vis ? "btn-warn" : "btn-ok"}" onclick="cambiaStatoPost(${id}, '${vis ? "nascosto" : "approvato"}')">
                     ${vis ? "Nascondi" : "Ripubblica"}
@@ -170,6 +178,7 @@
           <div class="card">
             <strong>[${esc(s.categoria)}] ${esc(s.titolo)}</strong>
             <p style="white-space:pre-line;">${esc(s.contenuto)}</p>
+            ${renderFotoAdmin(s.foto_key, s.titolo)}
           </div>
         `).join("")
         : '<div class="card">Nessuna segnalazione privata.</div>';
