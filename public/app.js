@@ -8,7 +8,7 @@ function mostraSezione(nome, btn) {
 }
 
 function toggleFormPost() {
-  document.getElementById("box-nuovo-post").classList.toggle("hidden");
+  document.getElementById("box-nuovo-post")?.classList.toggle("hidden");
 }
 
 function mostraEsito(testo) {
@@ -53,36 +53,19 @@ async function caricaContenuti() {
   datiCache = data;
 
   const boxNotizie = document.getElementById("lista-notizie");
-  boxNotizie.innerHTML = data.notizie.length
-    ? data.notizie.map(n => `
-      <article class="card">
-        <span class="badge">${escapeHtml(n.categoria)}</span>
-        <div class="meta">${new Date(n.creato_il).toLocaleDateString("it-IT")}</div>
-        <h2>${escapeHtml(n.titolo)}</h2>
-        <p>${escapeHtml(n.contenuto)}</p>
-        ${n.commenti_abilitati ? renderCommenti("notizia", n.id) : ""}
-      </article>
-    `).join("")
-    : '<div class="card">Nessuna notizia pubblicata al momento.</div>';
-
-  const boxPost = document.getElementById("lista-post");
-  boxPost.innerHTML = data.post.length
-    ? data.post.map(p => {
-      const fotoHtml = p.foto_key
-        ? `<img src="/api/foto/${encodeURIComponent(p.foto_key)}" alt="${escapeHtml(p.titolo)}" style="width:100%; max-height:420px; object-fit:cover; border-radius:8px; margin:8px 0 12px; border:1px solid var(--border);" loading="lazy" />`
-        : "";
-      return `
+  if (boxNotizie) {
+    boxNotizie.innerHTML = data.notizie.length
+      ? data.notizie.map(n => `
         <article class="card">
-          <span class="badge">${escapeHtml(p.categoria)}</span>
-          <div class="meta">Cittadino anonimo · ${new Date(p.creato_il).toLocaleDateString("it-IT")}</div>
-          <h2>${escapeHtml(p.titolo)}</h2>
-          <p>${escapeHtml(p.contenuto)}</p>
-          ${fotoHtml}
-          ${renderCommenti("post", p.id)}
+          <span class="badge">${escapeHtml(n.categoria)}</span>
+          <div class="meta">${new Date(n.creato_il).toLocaleDateString("it-IT")}</div>
+          <h2>${escapeHtml(n.titolo)}</h2>
+          <p>${escapeHtml(n.contenuto)}</p>
+          ${n.commenti_abilitati ? renderCommenti("notizia", n.id) : ""}
         </article>
-      `;
-    }).join("")
-    : '<div class="card">Ancora nessun post pubblicato. Scrivi tu il primo!</div>';
+      `).join("")
+      : '<div class="card">Nessuna notizia pubblicata al momento.</div>';
+  }
 }
 
 async function inviaPost() {
@@ -96,7 +79,7 @@ async function inviaPost() {
   formData.append("categoria", document.getElementById("post-categoria").value);
   formData.append("titolo", document.getElementById("post-titolo").value);
   formData.append("contenuto", document.getElementById("post-contenuto").value);
-  formData.append("solo_privato", document.getElementById("post-privato").checked ? "true" : "false");
+  formData.append("solo_privato", "true");
   if (file) {
     formData.append("foto", file);
   }
@@ -110,7 +93,7 @@ async function inviaPost() {
     document.getElementById("post-titolo").value = "";
     document.getElementById("post-contenuto").value = "";
     if (fileInput) fileInput.value = "";
-    document.getElementById("box-nuovo-post").classList.add("hidden");
+    document.getElementById("box-nuovo-post")?.classList.add("hidden");
     if (window.turnstile) turnstile.reset();
     mostraEsito(data.messaggio);
   } else {
