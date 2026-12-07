@@ -16,10 +16,11 @@
     .btn-warn { background: #d97706; }
     .ai-note { background: #fef9c3; border: 1px solid #fde047; padding: 8px; border-radius: 6px; font-size: 0.85rem; margin-bottom: 8px; }
     .notizia-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-    .nascosta { opacity: 0.65; background: #f9fafb; }
+    .nascosta { opacity: 0.72; background: #f9fafb; }
     .tag { display: inline-block; font-size: 0.75rem; font-weight: 600; padding: 2px 8px; border-radius: 99px; margin-left: 6px; }
     .tag-vis { background: #dcfce7; color: #166534; }
     .tag-nas { background: #fee2e2; color: #991b1b; }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
     .hidden { display: none; }
   </style>
 </head>
@@ -55,6 +56,9 @@
 
       <h2>Post in attesa di approvazione</h2>
       <div id="coda-post"></div>
+
+      <h2>Gestione Segnalazioni & Post pubblicati</h2>
+      <div id="lista-post-gestiti"></div>
 
       <h2>Commenti in attesa di approvazione</h2>
       <div id="coda-commenti"></div>
@@ -107,6 +111,30 @@
         `).join("")
         : '<div class="card">Nessun post in attesa.</div>';
 
+      const postGestiti = data.postGestiti || [];
+      document.getElementById("lista-post-gestiti").innerHTML = postGestiti.length
+        ? postGestiti.map(p => {
+            const vis = p.stato === "approvato";
+            const dataStr = p.creato_il ? new Date(p.creato_il).toLocaleDateString("it-IT") : "";
+            return `
+              <div class="card ${vis ? "" : "nascosta"}">
+                <div>
+                  <strong>[${p.categoria}] ${p.titolo}</strong>
+                  <span class="tag ${vis ? "tag-vis" : "tag-nas"}">${vis ? "Visibile" : "Nascosto"}</span>
+                  <div style="font-size:0.8rem; color:#6b7280; margin-top:4px;">${dataStr}</div>
+                </div>
+                <p style="white-space:pre-line; margin:10px 0 0; font-size:0.92rem;">${p.contenuto}</p>
+                <div class="actions">
+                  <button class="btn ${vis ? "btn-warn" : "btn-ok"}" onclick="cambiaStatoPost(${p.id}, '${vis ? "nascosto" : "approvato"}')">
+                    ${vis ? "Nascondi" : "Ripubblica"}
+                  </button>
+                  <button class="btn btn-no" onclick="eliminaPost(${p.id})">Elimina definitivamente</button>
+                </div>
+              </div>
+            `;
+          }).join("")
+        : '<div class="card">Nessun post pubblicato o nascosto.</div>';
+
       document.getElementById("coda-commenti").innerHTML = data.commentiInAttesa.length
         ? data.commentiInAttesa.map(c => `
           <div class="card">
@@ -151,6 +179,25 @@
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ azione: "toggle_notizia", id, visibile })
+      });
+      if ((await res.json()).ok) caricaAdmin();
+    }
+
+    async function cambiaStatoPost(id, stato) {
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ azione: "cambia_stato_post", id, stato })
+      });
+      if ((await res.json()).ok) caricaAdmin();
+    }
+
+    async function eliminaPost(id) {
+      if (!confirm("Vuoi eliminare definitivamente questa segnalazione dal database?")) return;
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ azione: "elimina_post", id })
       });
       if ((await res.json()).ok) caricaAdmin();
     }
