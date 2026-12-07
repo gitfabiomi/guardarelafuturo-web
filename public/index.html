@@ -448,7 +448,7 @@
         <img src="/logo.jpg" alt="Logo Guardare al Futuro" class="logo" />
         <div>
           <h1>GUARDARE AL FUTURO</h1>
-          <p>Parghelia Civica – Spazio aperto e anonimo per i cittadini</p>
+          <p>Parghelia Civica – Notizie e segnalazioni riservate ai consiglieri</p>
         </div>
       </div>
     </header>
@@ -459,7 +459,7 @@
 
     <nav class="tabs">
       <button class="tab active" onclick="mostraSezione('notizie', this)">Notizie</button>
-      <button class="tab" onclick="mostraSezione('piazza', this)">Piazza & Segnalazioni</button>
+      <button class="tab" onclick="mostraSezione('piazza', this)">Segnalazioni riservate</button>
     </nav>
   </div>
 
@@ -484,13 +484,11 @@
       </div>
     </section>
 
-    <!-- SEZIONE 2: PIAZZA / POST ANONIMI -->
+    <!-- SEZIONE 2: SEGNALAZIONI RISERVATE AI CONSIGLIERI -->
     <section id="sez-piazza" class="hidden">
-      <button class="btn btn-cta" style="margin-bottom: 16px;" onclick="toggleFormPost()">+ Scrivi un post o una segnalazione anonima</button>
-
-      <div id="box-nuovo-post" class="card hidden">
-        <h2>Nuovo contributo anonimo</h2>
-        <p class="meta">Nessun dato personale, IP o email viene registrato. I messaggi vengono pubblicati dopo verifica di moderazione.</p>
+      <div class="card">
+        <h2>Invia una segnalazione riservata</h2>
+        <p class="meta">Le segnalazioni inviate non vengono pubblicate sul sito: restano riservate ai consiglieri di Guardare al Futuro per esame e attività istituzionale.</p>
         <select id="post-categoria">
           <option value="Acqua e Reti">Acqua e Reti</option>
           <option value="Viabilità e Decoro">Viabilità e Decoro</option>
@@ -499,18 +497,12 @@
           <option value="Segnalazione generica">Segnalazione generica</option>
         </select>
         <input type="text" id="post-titolo" placeholder="Titolo breve" maxlength="120" />
-        <textarea id="post-contenuto" rows="4" placeholder="Scrivi qui il tuo messaggio (evita nomi di privati cittadini, targhe o numeri di telefono)..."></textarea>
+        <textarea id="post-contenuto" rows="4" placeholder="Descrivi luogo, data e fatti in modo chiaro (evita dati personali non necessari)..."></textarea>
         <label for="post-foto" class="foto-label">Allega una foto (opzionale – JPG, PNG, WebP, max 4 MB)</label>
         <input type="file" id="post-foto" accept="image/jpeg,image/png,image/webp" />
-        <label style="display:flex; align-items:center; gap:8px; font-size:0.88rem; margin-bottom:12px;">
-          <input type="checkbox" id="post-privato" style="width:auto; margin:0;" />
-          Invia solo in privato ai consiglieri (non pubblicare sul feed)
-        </label>
         <div class="cf-turnstile" data-sitekey="0x4AAAAAAGjET3jVeKaGQS9m"></div>
-        <button class="btn" style="margin-top:10px;" onclick="inviaPost()">Invia in anonimato</button>
+        <button class="btn" style="margin-top:10px;" onclick="inviaPost()">Invia segnalazione riservata</button>
       </div>
-
-      <div id="lista-post">Caricamento messaggi...</div>
     </section>
 
     <footer>
