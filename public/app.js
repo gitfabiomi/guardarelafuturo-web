@@ -71,6 +71,24 @@ async function inviaPost() {
     );
   }
 
+  function aggiungiPulsanteSegnalazioni(container) {
+    if (!/segnalazion[ei]\s+riservat[ae]/i.test(container.textContent || "")) return;
+
+    const btnJump = document.createElement("button");
+    btnJump.type = "button";
+    btnJump.textContent = "Apri Segnalazioni riservate";
+    btnJump.style.cssText =
+      "display:block; margin-top:8px; background:#1b2f5c; color:#fff; border:none; border-radius:6px; padding:6px 10px; font-size:0.78rem; font-weight:600; cursor:pointer;";
+    btnJump.addEventListener("click", () => {
+      const tabSegn = document.querySelectorAll(".tab")[1];
+      if (tabSegn) mostraSezione("piazza", tabSegn);
+      panel.hidden = true;
+      toggleBtn.setAttribute("aria-expanded", "false");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+    container.appendChild(btnJump);
+  }
+
   function appendMessage(role, text, isHtml = false) {
     const div = document.createElement("div");
     div.className = `gaf-msg ${role === "user" ? "gaf-msg-user" : "gaf-msg-bot"}`;
@@ -78,6 +96,9 @@ async function inviaPost() {
       div.innerHTML = formatSafeText(text);
     } else {
       div.textContent = text;
+    }
+    if (role === "bot") {
+      aggiungiPulsanteSegnalazioni(div);
     }
     messagesBox.appendChild(div);
     messagesBox.scrollTop = messagesBox.scrollHeight;
@@ -115,6 +136,9 @@ async function inviaPost() {
       const reply = data?.reply || data?.errore || "Nessuna risposta disponibile.";
 
       loadingEl.innerHTML = formatSafeText(reply);
+      aggiungiPulsanteSegnalazioni(loadingEl);
+      messagesBox.scrollTop = messagesBox.scrollHeight;
+
       if (data?.ok && data?.reply) {
         history.push({ role: "user", content: text }, { role: "assistant", content: reply });
         if (history.length > 8) history.splice(0, history.length - 8);
