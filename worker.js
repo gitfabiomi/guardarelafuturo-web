@@ -137,7 +137,6 @@ Rispondi SOLO con un JSON valido con queste 4 chiavi:
         const matchJson = rawText.match(/\{[\s\S]*\}/);
         if (matchJson) {
           const analisi = JSON.parse(matchJson[0]);
-          // Tutti i messaggi restano "in_attesa" così puoi leggerli anche se segnalati dall'AI
           if (analisi.dati_personali && analisi.testo_pulito) {
             testoFinale = analisi.testo_pulito;
           }
@@ -267,6 +266,10 @@ async function handleAdminGet(request, env) {
     "SELECT id, categoria, titolo, contenuto, solo_privato, esito_ai, creato_il FROM post WHERE stato = 'in_attesa' ORDER BY creato_il ASC"
   ).all();
 
+  const postGestiti = await env.DB.prepare(
+    "SELECT id, categoria, titolo, contenuto, stato, creato_il FROM post WHERE solo_privato = 0 AND stato IN ('approvato', 'nascosto') ORDER BY creato_il DESC LIMIT 50"
+  ).all();
+
   const commentiInAttesa = await env.DB.prepare(
     "SELECT id, target_tipo, target_id, contenuto, esito_ai, creato_il FROM commenti WHERE stato = 'in_attesa' ORDER BY creato_il ASC"
   ).all();
@@ -280,6 +283,7 @@ async function handleAdminGet(request, env) {
     admin,
     notizie: notizie.results || [],
     postInAttesa: postInAttesa.results || [],
+    postGestiti: postGestiti.results || [],
     commentiInAttesa: commentiInAttesa.results || [],
     segnalazioniPrivate: segnalazioniPrivate.results || []
   });
@@ -317,6 +321,25 @@ async function handleAdminPost(request, env) {
     const { id, stato, contenuto } = body;
     await env.DB.prepare("UPDATE post SET stato = ?, contenuto = ? WHERE id = ?")
       .bind(stato, contenuto.trim(), Number(id))
+      .run();
+    return Response.json({ ok: true });
+  }
+
+  if (azione === "cambia_stato_post") {
+    const { id, stato } = body;
+    await env.DB.prepare("UPDATE post SET stato = ? WHERE id = ?")
+      .bind(stato, Number(id))
+      .run();
+    return Response.json({ ok: true });
+  }
+
+  if (azione === "elimina_post") {
+    const { id } = body;
+    await env.DB.prepare("DELETE FROM commenti WHERE target_tipo = 'post' AND target_id = ?")
+      .bind(Number(id))
+      .run();
+    await env.DB.prepare("DELETE FROM post WHERE id = ?")
+      .bind(Number(id))
       .run();
     return Response.json({ ok: true });
   }
