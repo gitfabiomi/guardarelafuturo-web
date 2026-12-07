@@ -35,8 +35,17 @@
     <h1>Dashboard Consiglieri – Segnalazioni Riservate</h1>
 
     <div id="login-box" class="card">
-      <p>Area riservata ai consiglieri autorizzati di Guardare al Futuro.</p>
-      <a href="/api/auth" class="btn" style="display:inline-block; text-decoration:none;">Accedi con GitHub</a>
+      <p><strong>Accesso Amministratori</strong> – Inserisci credenziali e codice Google Authenticator.</p>
+      <form id="local-login-form" onsubmit="loginLocale(event)">
+        <input type="text" id="login-user" placeholder="Nome utente" autocomplete="username" required />
+        <input type="password" id="login-pass" placeholder="Password" autocomplete="current-password" required />
+        <input type="text" id="login-totp" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="Codice Google Authenticator (6 cifre)" autocomplete="one-time-code" required />
+        <button type="submit" class="btn" style="width:100%;">Accedi</button>
+      </form>
+      <div id="login-errore" style="color:#dc2626; font-size:0.88rem; margin-top:8px;"></div>
+      <hr style="border:none; border-top:1px solid #e5e7eb; margin:16px 0;" />
+      <p style="font-size:0.88rem; color:#4b5563;">Super amministratore:</p>
+      <a href="/api/auth" class="btn btn-sec" style="display:inline-block; text-decoration:none;">Accedi con GitHub</a>
     </div>
 
     <div id="admin-panel" class="hidden">
@@ -106,6 +115,28 @@
         }
       }
       return Array.from(mappa.values()).sort((a, b) => String(b.creato_il || "").localeCompare(String(a.creato_il || "")));
+    }
+
+    async function loginLocale(e) {
+      e.preventDefault();
+      const errBox = document.getElementById("login-errore");
+      errBox.textContent = "";
+      const username = document.getElementById("login-user").value.trim();
+      const password = document.getElementById("login-pass").value;
+      const totp = document.getElementById("login-totp").value.trim();
+
+      const res = await fetch("/api/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, password, totp })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        errBox.textContent = data.errore || "Accesso non riuscito.";
+        return;
+      }
+      document.getElementById("login-totp").value = "";
+      caricaAdmin();
     }
 
     async function caricaAdmin() {
