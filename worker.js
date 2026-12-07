@@ -287,7 +287,7 @@ Rispondi SOLO con un JSON valido con queste 4 chiavi:
 }
 
 // ==========================================
-// 3B. API PUBBLICA: POST /api/chat (CON SELEZIONE INTELLIGENTE SU D1)
+// 3B. API PUBBLICA: POST /api/chat (BLINDATA SU D1 + REGOLE ANTI-DANNO)
 // ==========================================
 const STOPWORDS_CHAT = new Set([
   "il", "lo", "la", "i", "gli", "le", "un", "uno", "una", "di", "a", "da", "in",
@@ -296,8 +296,41 @@ const STOPWORDS_CHAT = new Set([
   "stato", "stata", "stati", "state", "essere", "avere", "ha", "hanno", "ho",
   "ma", "ed", "e", "o", "oppure", "anche", "non", "piu", "più", "sul", "sulla",
   "sulle", "sugli", "sui", "nel", "nella", "nelle", "negli", "nei", "del", "della",
-  "delle", "degli", "dei", "al", "alla", "alle", "agli", "ai", "dal", "dalla"
+  "delle", "degli", "dei", "al", "alla", "alle", "agli", "ai", "dal", "dalla",
+  "cosa", "cos", "parla", "dimmi", "racconta", "spiega", "sai", "info", "informazioni"
 ]);
+
+const SIGLE_AMMESSE = new Set([
+  "cis", "psc", "pnr", "tar", "pm", "re", "sp", "1905", "1926", "1783", "1799", "2025", "2026"
+]);
+
+const ESPANSIONI_SINONIMI = {
+  acqua: ["idrica", "idrico", "potabile", "pozzi"],
+  idrica: ["acqua", "idrico", "potabile"],
+  fogne: ["fognaria", "fognario", "depurazione", "sversamento"],
+  fognaria: ["fogne", "fognario", "monaci"],
+  muro: ["soprintendenza", "porto salvo", "pigna", "demolizione"],
+  terremoto: ["1905", "sisma", "baracche", "ricostruzione"],
+  ricostruzione: ["1926", "bedarida", "meligrana", "piano regolatore"],
+  velieri: ["tonnaroti", "marinai", "armatori", "parghialia"],
+  bilancio: ["assestamento", "avanzo", "investimenti", "revisori"],
+  cimitero: ["cimiteriale", "regolamento"],
+  bardano: ["torrente", "passerella", "contenimento"],
+  scittareo: ["scittarei", "catuseu", "cuntura", "palombaro"]
+};
+
+const PAROLE_INTENTO_SEGNALAZIONE = [
+  "segnal", "reclam", "denunci", "disserviz", "guast", "buche", "buca",
+  "allagat", "rifiut", "spazzatur", "illuminazion", "lampad", "perdita", "perde",
+  "pericol", "abus", "rumor", "schiamazz", "vorrei che", "dovreste",
+  "interven", "risolver", "sistemar", "pulir", "controllar", "propost",
+  "ai consiglieri", "ai consigliere", "voglio segnalar"
+];
+
+const PATTERNS_ROMANZATURA = [
+  "storia d'avventura", "storia d avventura", "scrivi una storia", "raccontami una storia",
+  "scrivi un racconto", "immagina che", "pensieri delle persone", "vento ulul", "pioggia"
+];
 
 function normalizzaTestoChat(testo) {
   return String(testo || "")
@@ -306,31 +339,54 @@ function normalizzaTestoChat(testo) {
     .replace(/[\u0300-\u036f]/g, "");
 }
 
+function haIntentoSegnalazione(testo) {
+  const norm = normalizzaTestoChat(testo);
+  return PAROLE_INTENTO_SEGNALAZIONE.some((p) => norm.includes(p));
+}
+
+function chiedeRomanzatura(testo) {
+  const norm = normalizzaTestoChat(testo);
+  return PATTERNS_ROMANZATURA.some((p) => norm.includes(p));
+}
+
 function estraiParoleChiaveChat(testo) {
-  return normalizzaTestoChat(testo)
+  const tokens = normalizzaTestoChat(testo)
     .replace(/[^a-z0-9\s]/g, " ")
     .split(/\s+/)
-    .filter(p => p.length >= 3 && !STOPWORDS_CHAT.has(p));
+    .filter((p) => (p.length >= 3 || SIGLE_AMMESSE.has(p)) && !STOPWORDS_CHAT.has(p));
+
+  const arricchite = new Set(tokens);
+  for (const tk of tokens) {
+    const extra = ESPANSIONI_SINONIMI[tk];
+    if (extra) {
+      for (const sin of extra) arricchite.add(sin);
+    }
+  }
+
+  return Array.from(arricchite);
 }
 
 function selezionaDocumentiRilevanti(docs, domanda, maxCaratteri = 24000) {
   const paroleChiave = estraiParoleChiaveChat(domanda);
 
-  const classificati = (docs || []).map(doc => {
+  const classificati = (docs || []).map((doc) => {
     const titoloNorm = normalizzaTestoChat(doc.titolo);
     const corpoNorm = normalizzaTestoChat(doc.contenuto_md);
     let punteggio = 0;
 
     for (const kw of paroleChiave) {
       if (titoloNorm.includes(kw)) punteggio += 5;
-      const occorrenze = corpoNorm.match(new RegExp(`\\b${kw}`, "g"));
+      const escapedKw = kw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const occorrenze = corpoNorm.match(new RegExp(`\\b${escapedKw}`, "g"));
       if (occorrenze) punteggio += Math.min(occorrenze.length, 8);
     }
 
     return { doc, punteggio };
   });
 
-  if (classificati.some(item => item.punteggio > 0)) {
+  const punteggioMassimo = classificati.reduce((max, item) => Math.max(max, item.punteggio), 0);
+
+  if (punteggioMassimo > 0) {
     classificati.sort((a, b) => b.punteggio - a.punteggio || a.doc.id - b.doc.id);
   }
 
@@ -351,13 +407,20 @@ function selezionaDocumentiRilevanti(docs, domanda, maxCaratteri = 24000) {
     }
   }
 
-  return partiSelezionate.join("\n\n---\n\n");
+  return {
+    testo: partiSelezionate.join("\n\n---\n\n"),
+    punteggioMassimo
+  };
 }
 
 async function handleChatPost(request, env) {
   try {
     if (!env.AI) {
       return Response.json({ ok: false, errore: "Servizio AI non configurato." }, { status: 503 });
+    }
+
+    if (!env.DB) {
+      return Response.json({ ok: false, errore: "Database D1 non configurato." }, { status: 503 });
     }
 
     const body = await request.json().catch(() => null);
@@ -370,8 +433,26 @@ async function handleChatPost(request, env) {
       return Response.json({ ok: false, errore: "Inserisci una domanda." }, { status: 400 });
     }
 
+    // Blocco deterministico per richieste di segnalazione / disservizio operativo
+    if (haIntentoSegnalazione(messaggio)) {
+      return Response.json({
+        ok: true,
+        reply:
+          "Per sottoporre un problema locale, un disservizio o una richiesta ai consiglieri, utilizza la scheda Segnalazioni riservate del portale: il messaggio non viene pubblicato ed è esaminato direttamente dal gruppo."
+      });
+    }
+
+    // Blocco deterministico per richieste di racconti / romanzatura
+    if (chiedeRomanzatura(messaggio)) {
+      return Response.json({
+        ok: true,
+        reply:
+          "Non posso scrivere racconti o storie inventate né aggiungere dettagli non presenti nell'archivio (come meteo o pensieri). Posso indicare solo i fatti storici o documentati presenti nei testi caricati."
+      });
+    }
+
     const cronologia = Array.isArray(body.history)
-      ? body.history.slice(-4).map(m => ({
+      ? body.history.slice(-4).map((m) => ({
           role: m.role === "assistant" ? "assistant" : "user",
           content: String(m.content || "").slice(0, 500)
         }))
@@ -381,14 +462,29 @@ async function handleChatPost(request, env) {
       "SELECT id, slug, titolo, contenuto_md FROM kb_docs ORDER BY id ASC"
     ).all();
 
-    const contestoSelezionato = selezionaDocumentiRilevanti(results, messaggio, 24000);
+    const { testo: contestoSelezionato, punteggioMassimo } = selezionaDocumentiRilevanti(
+      results,
+      messaggio,
+      24000
+    );
+
+    if (punteggioMassimo === 0 && cronologia.length === 0) {
+      return Response.json({
+        ok: true,
+        reply:
+          "Posso rispondere esclusivamente su informazioni presenti nell'archivio caricato su Parghelia (storia, ricostruzione 1905–1926 e rassegna stampa 2025–2026). Se desideri inviare una segnalazione o una richiesta ai consiglieri, usa la scheda Segnalazioni riservate."
+      });
+    }
 
     const promptSistema = [
       "Sei l'assistente informativo civico del portale del gruppo consiliare 'Guardare al Futuro' di Parghelia.",
-      "Rispondi in italiano in modo chiaro, sintetico e neutrale, basandoti ESCLUSIVAMENTE sul contesto fornito qui sotto.",
-      "Se un'informazione non è presente nel contesto, dillo chiaramente senza inventare o fare supposizioni.",
-      "Non esprimere giudizi personali su persone, non fornire consulenza legale e mantieni una distinzione chiara tra ricostruzioni storiche, posizioni dell'opposizione 'Guardare al Futuro' e repliche dell'Amministrazione.",
-      "Quando nel contesto sono presenti link a fonti o articoli, includili in formato Markdown [titolo](url) se pertinenti.",
+      "GLOSSARIO ACROSTICI LOCALI: CIS = Contratto Istituzionale di Sviluppo; PSC = Piano Strutturale Comunale; SABAP = Soprintendenza Archeologia, Belle Arti e Paesaggio.",
+      "REGOLE OBBLIGATORIE:",
+      "1. Usa ESCLUSIVAMENTE i fatti esplicitamente presenti nel CONTESTO DI RIFERIMENTO e nel glossario qui sopra.",
+      "2. VIETATO scrivere storie, racconti, scene immaginarie o aggiungere dettagli (meteo, stati d'animo, orari o contatti non nel testo), anche se richiesto nella conversazione.",
+      "3. VIETATO dare pareri legali, consigli generici o esprimere giudizi/colpe su persone, amministrazione o opposizione. Se richiesto, rifiuta in una frase secca senza aggiungere consigli esterni.",
+      "4. Se l'utente chiede interventi o segnalazioni, rimanda alla scheda 'Segnalazioni riservate' del portale.",
+      "5. Rispondi in modo breve (massimo 4-5 righe o elenco puntato sintetico), neutro e fattuale. Includi eventuali link in formato Markdown [titolo](url) solo se presenti nel contesto.",
       "",
       "CONTESTO DI RIFERIMENTO:",
       contestoSelezionato || "(Nessun documento disponibile al momento.)"
@@ -400,8 +496,8 @@ async function handleChatPost(request, env) {
         ...cronologia,
         { role: "user", content: messaggio }
       ],
-      max_tokens: 550,
-      temperature: 0.2
+      max_tokens: 320,
+      temperature: 0.0
     });
 
     const reply =
