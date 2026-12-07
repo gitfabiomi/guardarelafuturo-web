@@ -87,6 +87,12 @@ async function handleInviaPost(request, env) {
     if (!contenuto || contenuto.trim().length < 5) {
       return Response.json({ ok: false, errore: "Il testo è troppo corto." }, { status: 400 });
     }
+    if (contenuto.trim().length > 3000) {
+      return Response.json({ ok: false, errore: "Il testo supera il limite massimo di 3000 caratteri." }, { status: 400 });
+    }
+    if (titolo && titolo.trim().length > 150) {
+      return Response.json({ ok: false, errore: "Il titolo supera il limite massimo di 150 caratteri." }, { status: 400 });
+    }
 
     // 1. Verifica Turnstile
     const formData = new FormData();
@@ -356,26 +362,35 @@ async function handleAdminPost(request, env) {
 }
 
 // ==========================================
-// 6. ROUTER PRINCIPALE DEL WORKER
+// 6. ROUTER PRINCIPALE DEL WORKER + HEADER SICUREZZA
 // ==========================================
+function aggiungiHeaderSicurezza(response) {
+  const res = new Response(response.body, response);
+  res.headers.set("X-Content-Type-Options", "nosniff");
+  res.headers.set("X-Frame-Options", "SAMEORIGIN");
+  res.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  return res;
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    let response;
 
     if (url.pathname === "/api/contenuti" && request.method === "GET") {
-      return handleContenutiGet(env);
-    }
-    if (url.pathname === "/api/invia" && request.method === "POST") {
-      return handleInviaPost(request, env);
-    }
-    if (url.pathname === "/api/auth" && request.method === "GET") {
-      return handleAuthGet(request, env);
-    }
-    if (url.pathname === "/api/admin") {
-      if (request.method === "GET") return handleAdminGet(request, env);
-      if (request.method === "POST") return handleAdminPost(request, env);
+      response = await handleContenutiGet(env);
+    } else if (url.pathname === "/api/invia" && request.method === "POST") {
+      response = await handleInviaPost(request, env);
+    } else if (url.pathname === "/api/auth" && request.method === "GET") {
+      response = await handleAuthGet(request, env);
+    } else if (url.pathname === "/api/admin") {
+      if (request.method === "GET") response = await handleAdminGet(request, env);
+      else if (request.method === "POST") response = await handleAdminPost(request, env);
+      else response = new Response("Method Not Allowed", { status: 405 });
+    } else {
+      response = await env.ASSETS.fetch(request);
     }
 
-    return env.ASSETS.fetch(request);
+    return aggiungiHeaderSicurezza(response);
   }
 };
