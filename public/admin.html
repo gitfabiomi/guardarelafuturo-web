@@ -13,7 +13,13 @@
     .btn { padding: 8px 12px; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; color: #fff; background: #0f4c81; }
     .btn-ok { background: #16a34a; }
     .btn-no { background: #dc2626; }
+    .btn-warn { background: #d97706; }
     .ai-note { background: #fef9c3; border: 1px solid #fde047; padding: 8px; border-radius: 6px; font-size: 0.85rem; margin-bottom: 8px; }
+    .notizia-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .nascosta { opacity: 0.65; background: #f9fafb; }
+    .tag { display: inline-block; font-size: 0.75rem; font-weight: 600; padding: 2px 8px; border-radius: 99px; margin-left: 6px; }
+    .tag-vis { background: #dcfce7; color: #166534; }
+    .tag-nas { background: #fee2e2; color: #991b1b; }
     .hidden { display: none; }
   </style>
 </head>
@@ -44,6 +50,9 @@
         <button class="btn" onclick="pubblicaNotizia()">Pubblica Notizia</button>
       </div>
 
+      <h2>Gestione Notizie</h2>
+      <div id="lista-notizie-admin"></div>
+
       <h2>Post in attesa di approvazione</h2>
       <div id="coda-post"></div>
 
@@ -64,7 +73,27 @@
 
       document.getElementById("login-box").classList.add("hidden");
       document.getElementById("admin-panel").classList.remove("hidden");
-      document.getElementById("benvenuto").textContent = `Connesso come @${data.admin} · Torna al sito: /`;
+      document.getElementById("benvenuto").innerHTML = `Connesso come @${data.admin} · <a href="/">Torna al sito</a>`;
+
+      const notizie = data.notizie || [];
+      document.getElementById("lista-notizie-admin").innerHTML = notizie.length
+        ? notizie.map(n => {
+            const vis = Number(n.visibile) === 1;
+            const dataStr = n.creato_il ? new Date(n.creato_il).toLocaleDateString("it-IT") : "";
+            return `
+              <div class="card notizia-row ${vis ? "" : "nascosta"}">
+                <div>
+                  <strong>[${n.categoria}] ${n.titolo}</strong>
+                  <span class="tag ${vis ? "tag-vis" : "tag-nas"}">${vis ? "Visibile" : "Nascosta"}</span>
+                  <div style="font-size:0.8rem; color:#6b7280; margin-top:4px;">${dataStr}</div>
+                </div>
+                <button class="btn ${vis ? "btn-warn" : "btn-ok"}" onclick="toggleNotizia(${n.id}, ${vis ? 0 : 1})">
+                  ${vis ? "Nascondi" : "Ripubblica"}
+                </button>
+              </div>
+            `;
+          }).join("")
+        : '<div class="card">Nessuna notizia presente.</div>';
 
       document.getElementById("coda-post").innerHTML = data.postInAttesa.length
         ? data.postInAttesa.map(p => `
@@ -113,7 +142,17 @@
         alert("Notizia pubblicata!");
         document.getElementById("not-titolo").value = "";
         document.getElementById("not-testo").value = "";
+        caricaAdmin();
       }
+    }
+
+    async function toggleNotizia(id, visibile) {
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ azione: "toggle_notizia", id, visibile })
+      });
+      if ((await res.json()).ok) caricaAdmin();
     }
 
     async function modera(azione, id, stato) {
