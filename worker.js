@@ -1,5 +1,5 @@
 // ==========================================
-// 1. HELPER AUTENTICAZIONE, CSRF & COOKIE FIRMATI
+// 1. HELPER AUTENTICAZIONE, TOTP, RATE LIMIT, CSRF & COOKIE FIRMATI
 // ==========================================
 function validaSegretoSessione(env) {
   const segreto = String(env.SESSION_SECRET || "");
@@ -22,13 +22,122 @@ async function firma(testo, segreto) {
   return btoa(String.fromCharCode(...new Uint8Array(sig)));
 }
 
-async function creaCookieSessione(username, env) {
+function confrontaUguale(a, b) {
+  const sa = String(a || "");
+  const sb = String(b || "");
+  if (sa.length !== sb.length) return false;
+  let diff = 0;
+  for (let i = 0; i < sa.length; i++) {
+    diff |= sa.charCodeAt(i) ^ sb.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+async function creaCookieSessione(username, ruolo, env) {
   const segreto = validaSegretoSessione(env);
   const scadenza = Date.now() + 7 * 24 * 60 * 60 * 1000; // 7 giorni
-  const payload = `${username}|${scadenza}`;
+  const ruoloPulito = ruolo === "superadmin" ? "superadmin" : "admin";
+  const payload = `${username}|${ruoloPulito}|${scadenza}`;
   const sig = await firma(payload, segreto);
   const token = btoa(`${payload}|${sig}`);
   return `admin_session=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=604800`;
+}
+
+function caricaUtentiLocali(env) {
+  try {
+    const raw = env.LOCAL_ADMINS;
+    if (!raw) return [];
+    const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(u => u && typeof u.username === "string" && typeof u.password === "string")
+      .map(u => ({
+        username: u.username.trim(),
+        password: u.password,
+        totp_secret: typeof u.totp_secret === "string" ? u.totp_secret.replace(/\s+/g, "").toUpperCase() : ""
+      }))
+      .filter(u => u.username.length > 0 && u.password.length >= 8);
+  } catch {
+    return [];
+  }
+}
+
+function base32ToBytes(base32) {
+  const alfabeto = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  const pulito = String(base32 || "").replace(/=+$/, "").replace(/\s+/g, "").toUpperCase();
+  let bits = "";
+  for (const ch of pulito) {
+    const val = alfabeto.indexOf(ch);
+    if (val === -1) throw new Error("Chiave TOTP Base32 non valida");
+    bits += val.toString(2).padStart(5, "0");
+  }
+  const bytes = new Uint8Array(Math.floor(bits.length / 8));
+  for (let i = 0; i < bytes.length; i++) {
+    bytes[i] = parseInt(bits.slice(i * 8, i * 8 + 8), 2);
+  }
+  return bytes;
+}
+
+async function generaCodiceTotp(secretBase32, counter) {
+  const keyBytes = base32ToBytes(secretBase32);
+  const msg = new Uint8Array(8);
+  let c = BigInt(counter);
+  for (let i = 7; i >= 0; i--) {
+    msg[i] = Number(c & 0xffn);
+    c >>= 8n;
+  }
+  const key = await crypto.subtle.importKey(
+    "raw",
+    keyBytes,
+    { name: "HMAC", hash: "SHA-1" },
+    false,
+    ["sign"]
+  );
+  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, msg));
+  const offset = sig[sig.length - 1] & 0x0f;
+  const bin =
+    ((sig[offset] & 0x7f) << 24) |
+    ((sig[offset + 1] & 0xff) << 16) |
+    ((sig[offset + 2] & 0xff) << 8) |
+    (sig[offset + 3] & 0xff);
+  return String(bin % 1000000).padStart(6, "0");
+}
+
+async function verificaTotp(secretBase32, codiceUtente) {
+  const codicePulito = String(codiceUtente || "").replace(/\s+/g, "");
+  if (!/^\d{6}$/.test(codicePulito)) return false;
+  const stepCorrente = Math.floor(Date.now() / 30000);
+  for (const delta of [-1, 0, 1]) {
+    const atteso = await generaCodiceTotp(secretBase32, stepCorrente + delta);
+    if (confrontaUguale(atteso, codicePulito)) return true;
+  }
+  return false;
+}
+
+async function verificaRateLimitLogin(request) {
+  try {
+    const ip = request.headers.get("CF-Connecting-IP") || "anon";
+    const finestraMinuto = Math.floor(Date.now() / 60000);
+    const cacheKey = new Request(`https://rate-limit.internal/login/${encodeURIComponent(ip)}/${finestraMinuto}`);
+    const cache = caches.default;
+
+    const cached = await cache.match(cacheKey);
+    const conteggio = cached ? Number(await cached.text()) : 0;
+
+    if (conteggio >= 6) {
+      return false;
+    }
+
+    await cache.put(
+      cacheKey,
+      new Response(String(conteggio + 1), {
+        headers: { "Cache-Control": "public, max-age=65" }
+      })
+    );
+    return true;
+  } catch {
+    return true;
+  }
 }
 
 async function verificaAdmin(request, env) {
@@ -39,20 +148,30 @@ async function verificaAdmin(request, env) {
   try {
     const segreto = validaSegretoSessione(env);
     const decoded = atob(match[1]);
-    const [username, scadenza, sig] = decoded.split("|");
-    if (!username || !scadenza || !sig) return null;
+    const [username, ruolo, scadenza, sig] = decoded.split("|");
+    if (!username || !ruolo || !scadenza || !sig) return null;
     if (Date.now() > Number(scadenza)) return null;
 
-    const expectedSig = await firma(`${username}|${scadenza}`, segreto);
-    if (sig !== expectedSig) return null;
+    const expectedSig = await firma(`${username}|${ruolo}|${scadenza}`, segreto);
+    if (!confrontaUguale(sig, expectedSig)) return null;
 
-    const allowed = (env.ADMIN_USERS || "")
-      .split(",")
-      .map(u => u.trim().toLowerCase())
-      .filter(Boolean);
+    if (ruolo === "superadmin") {
+      const allowed = (env.ADMIN_USERS || "")
+        .split(",")
+        .map(u => u.trim().toLowerCase())
+        .filter(Boolean);
+      if (!allowed.includes(username.toLowerCase())) return null;
+      return { username, ruolo: "superadmin" };
+    }
 
-    if (!allowed.includes(username.toLowerCase())) return null;
-    return username;
+    if (ruolo === "admin") {
+      const locali = caricaUtentiLocali(env);
+      const trovato = locali.find(u => u.username.toLowerCase() === username.toLowerCase());
+      if (!trovato) return null;
+      return { username: trovato.username, ruolo: "admin" };
+    }
+
+    return null;
   } catch {
     return null;
   }
@@ -614,7 +733,7 @@ async function handleChatPost(request, env) {
 }
 
 // ==========================================
-// 4. API LOGIN OAUTH: GET /api/auth
+// 4. API LOGIN OAUTH (SUPERADMIN) & LOGIN LOCALE (3 ADMIN + TOTP)
 // ==========================================
 async function handleAuthGet(request, env) {
   const url = new URL(request.url);
@@ -663,7 +782,7 @@ async function handleAuthGet(request, env) {
     return new Response(`Accesso negato per l'utente GitHub @${username}.`, { status: 403 });
   }
 
-  const cookie = await creaCookieSessione(username, env);
+  const cookie = await creaCookieSessione(username, "superadmin", env);
   return new Response(null, {
     status: 302,
     headers: {
@@ -673,12 +792,65 @@ async function handleAuthGet(request, env) {
   });
 }
 
+async function handleLoginPost(request, env) {
+  try {
+    if (!verificaStessaOrigine(request)) {
+      return Response.json({ ok: false, errore: "Origine richiesta non autorizzata." }, { status: 403 });
+    }
+
+    const consentito = await verificaRateLimitLogin(request);
+    if (!consentito) {
+      return Response.json(
+        { ok: false, errore: "Troppi tentativi di accesso. Attendi un minuto e riprova." },
+        { status: 429 }
+      );
+    }
+
+    const body = await request.json().catch(() => null);
+    const username = String(body?.username || "").trim();
+    const password = String(body?.password || "");
+    const totp = String(body?.totp || "").trim();
+
+    if (!username || !password) {
+      return Response.json({ ok: false, errore: "Inserisci nome utente e password." }, { status: 400 });
+    }
+
+    const locali = caricaUtentiLocali(env);
+    const utente = locali.find(u => confrontaUguale(u.username.toLowerCase(), username.toLowerCase()));
+
+    if (!utente || !confrontaUguale(utente.password, password)) {
+      return Response.json({ ok: false, errore: "Credenziali non valide." }, { status: 401 });
+    }
+
+    if (utente.totp_secret) {
+      if (!totp) {
+        return Response.json({ ok: false, errore: "Inserisci il codice a 6 cifre di Google Authenticator." }, { status: 401 });
+      }
+      const valido = await verificaTotp(utente.totp_secret, totp);
+      if (!valido) {
+        return Response.json({ ok: false, errore: "Codice Authenticator non valido o scaduto." }, { status: 401 });
+      }
+    }
+
+    const cookie = await creaCookieSessione(utente.username, "admin", env);
+    return new Response(JSON.stringify({ ok: true, admin: utente.username, ruolo: "admin" }), {
+      status: 200,
+      headers: {
+        "Content-Type": "application/json",
+        "Set-Cookie": cookie
+      }
+    });
+  } catch (err) {
+    return Response.json({ ok: false, errore: "Errore login: " + err.message }, { status: 500 });
+  }
+}
+
 // ==========================================
 // 5. API ADMIN PROTETTA: GET & POST /api/admin
 // ==========================================
 async function handleAdminGet(request, env) {
-  const admin = await verificaAdmin(request, env);
-  if (!admin) return Response.json({ ok: false, errore: "Non autorizzato" }, { status: 401 });
+  const sessione = await verificaAdmin(request, env);
+  if (!sessione) return Response.json({ ok: false, errore: "Non autorizzato" }, { status: 401 });
 
   const notizie = await env.DB.prepare(
     "SELECT id, categoria, titolo, IFNULL(visibile, 1) AS visibile, creato_il FROM notizie ORDER BY creato_il DESC LIMIT 50"
@@ -702,7 +874,8 @@ async function handleAdminGet(request, env) {
 
   return Response.json({
     ok: true,
-    admin,
+    admin: sessione.username,
+    ruolo: sessione.ruolo,
     notizie: notizie.results || [],
     postInAttesa: postInAttesa.results || [],
     postGestiti: postGestiti.results || [],
@@ -716,8 +889,8 @@ async function handleAdminPost(request, env) {
     return Response.json({ ok: false, errore: "Origine richiesta non autorizzata (CSRF)." }, { status: 403 });
   }
 
-  const admin = await verificaAdmin(request, env);
-  if (!admin) return Response.json({ ok: false, errore: "Non autorizzato" }, { status: 401 });
+  const sessione = await verificaAdmin(request, env);
+  if (!sessione) return Response.json({ ok: false, errore: "Non autorizzato" }, { status: 401 });
 
   const body = await request.json();
   const { azione } = body;
@@ -825,6 +998,8 @@ export default {
       response = await handleInviaPost(request, env);
     } else if (url.pathname === "/api/chat" && request.method === "POST") {
       response = await handleChatPost(request, env);
+    } else if (url.pathname === "/api/login" && request.method === "POST") {
+      response = await handleLoginPost(request, env);
     } else if (url.pathname === "/api/auth" && request.method === "GET") {
       response = await handleAuthGet(request, env);
     } else if (url.pathname === "/api/admin") {
