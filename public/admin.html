@@ -69,6 +69,32 @@
 
       <h2 class="admin-section-title">Gestione Notizie</h2>
       <div id="lista-notizie-admin"></div>
+
+      <h2 class="admin-section-title">Gestione Luoghi – Mappa Scopri Parghelia</h2>
+      <div class="card">
+        <input type="hidden" id="luogo-id" value="" />
+        <select id="luogo-cat">
+          <option value="Spiagge">Spiagge</option>
+          <option value="Luoghi storici">Luoghi storici</option>
+          <option value="Parcheggi">Parcheggi</option>
+          <option value="Servizi">Servizi</option>
+          <option value="Accessi al mare">Accessi al mare</option>
+        </select>
+        <input type="text" id="luogo-titolo" placeholder="Nome del luogo" maxlength="140" />
+        <input type="text" id="luogo-lat" placeholder="Latitudine (es. 38.6786)" inputmode="decimal" />
+        <input type="text" id="luogo-lng" placeholder="Longitudine (es. 15.9219)" inputmode="decimal" />
+        <input type="text" id="luogo-foto" placeholder="Percorso foto (es. /scopri.webp o /segnalazioni.webp)" maxlength="400" />
+        <input type="text" id="luogo-info" placeholder="Informazioni utili (accessi, orari, note)" maxlength="1000" />
+        <textarea id="luogo-desc" rows="3" placeholder="Descrizione del luogo..." maxlength="2000"></textarea>
+        <label class="checkbox-label">
+          <input type="checkbox" id="luogo-vis" checked /> Visibile sulla mappa
+        </label>
+        <div class="actions">
+          <button type="button" id="btn-salva-luogo" class="btn btn-sm">Salva Luogo</button>
+          <button type="button" id="btn-reset-luogo" class="btn btn-sec btn-sm">Nuovo / Pulisci</button>
+        </div>
+      </div>
+      <div id="lista-luoghi-admin"></div>
     </div>
   </main>
 
