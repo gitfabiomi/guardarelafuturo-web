@@ -435,7 +435,7 @@ async function verificaPasswordLocale(passwordArchiviata, passwordRicevuta) {
     return confrontaUguale(calcolatoHex, hashAttesoHex);
   }
 
-  return confrontaUguale(archiviata, ricevuta);
+  return confrontaUguale(archiviata.trim(), ricevuta);
 }
 
 async function creaCookieSessione(username, ruolo, env) {
@@ -1343,30 +1343,12 @@ async function handleLoginPost(request, env) {
     const utente = locali.find(u => confrontaUguale(u.username.toLowerCase(), username.toLowerCase()));
 
     const passwordValida = utente ? await verificaPasswordLocale(utente.password, password) : false;
-    const passwordArchiviata = utente ? String(utente.password || "") : "";
-    const diagnosticaPassword = utente && !passwordValida && !passwordArchiviata.startsWith("pbkdf2$")
-      ? {
-          lunghezza_archiviata: [...passwordArchiviata].length,
-          lunghezza_ricevuta: [...password].length,
-          byte_utf8_archiviata: new TextEncoder().encode(passwordArchiviata).length,
-          byte_utf8_ricevuta: new TextEncoder().encode(password).length,
-          spazi_iniziali_archiviata: passwordArchiviata !== passwordArchiviata.trimStart(),
-          spazi_finali_archiviata: passwordArchiviata !== passwordArchiviata.trimEnd(),
-          spazi_iniziali_ricevuta: password !== password.trimStart(),
-          spazi_finali_ricevuta: password !== password.trimEnd(),
-          corrisponde_dopo_trim: confrontaUguale(passwordArchiviata.trim(), password.trim()),
-          corrisponde_dopo_normalizzazione_unicode: confrontaUguale(passwordArchiviata.normalize("NFC"), password.normalize("NFC")),
-          caratteri_non_ascii_archiviata: /[^\\x00-\\x7F]/.test(passwordArchiviata),
-          caratteri_non_ascii_ricevuta: /[^\\x00-\\x7F]/.test(password)
-        }
-      : null;
     console.info("[auth-diagnostic]", JSON.stringify({
       fase: "verifica_password",
       secrets: diagnosticaSecrets,
       account_corrispondente: Boolean(utente),
       formato_password: utente ? (utente.password.startsWith("pbkdf2$") ? "pbkdf2" : "testo") : "non_disponibile",
-      password_corretta: Boolean(passwordValida),
-      dettagli_confronto_senza_segreti: diagnosticaPassword
+      password_corretta: Boolean(passwordValida)
     }));
     if (!utente || !passwordValida) {
       return Response.json({ ok: false, errore: "Credenziali non valide." }, { status: 401 });
