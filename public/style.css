@@ -485,6 +485,12 @@ main.wide-main {
   font-size: 0.88rem;
 }
 
+.btn-link {
+  text-decoration: none;
+  width: auto;
+  padding: 10px 16px;
+}
+
 .meta {
   font-size: 0.84rem;
   color: var(--muted);
