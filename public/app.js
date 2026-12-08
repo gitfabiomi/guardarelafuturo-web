@@ -176,8 +176,15 @@ function testoLuogo(luogo, campo) {
   const en = linguaCorrente() === "en";
   const traduzioni = window.GAF_I18N?.en?.cards?.[Number(luogo.id)];
   const chiave = campo === "titolo" ? "title" : campo === "categoria" ? "category" : campo;
-  if (en && traduzioni?.[chiave]) return traduzioni[chiave];
-  if (en && (campo === "descrizione" || campo === "info_utili")) return window.GAF_I18N.en.missingTranslation;
+  if (en) {
+    const campoInglese = luogo[chiave + "_en"] || luogo[campo + "_en"];
+    if (campoInglese) return campoInglese;
+    if (traduzioni?.[chiave]) return traduzioni[chiave];
+    if (campo === "categoria") {
+      return ({ "Spiagge":"Beaches", "Luoghi storici":"Historic places", "Parcheggi":"Parking", "Servizi":"Services", "Accessi al mare":"Sea access" })[luogo.categoria] || "Place";
+    }
+    if (campo === "descrizione" || campo === "info_utili") return window.GAF_I18N.en.missingTranslation;
+  }
   return luogo[campo] || "";
 }
 
