@@ -1,10 +1,288 @@
-import { rilevaTipoImmagineReale, pulisciImmagine } from "./src/immagini.js";
-import {
-  richiedeSegnalazione,
-  chiedeRomanzatura,
-  selezionaDocumentiRilevanti
-} from "./src/chat-filtri.js";
-import { eseguiPulizia } from "./src/retention.js";
+// ==========================================
+// 0. MODULI INTEGRATI: IMMAGINI, FILTRI CHAT & RETENTION
+// ==========================================
+
+// --- 0A. Rilevamento Magic Bytes & Pulizia Metadati Immagini ---
+function rilevaTipoImmagineReale(bytes) {
+  if (!bytes || bytes.length < 12) return null;
+
+  // JPEG: FF D8 FF
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return "image/jpeg";
+  }
+
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47 &&
+    bytes[4] === 0x0d &&
+    bytes[5] === 0x0a &&
+    bytes[6] === 0x1a &&
+    bytes[7] === 0x0a
+  ) {
+    return "image/png";
+  }
+
+  // WebP: "RIFF" .... "WEBP"
+  if (
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return "image/webp";
+  }
+
+  return null;
+}
+
+function pulisciJpeg(rawBuffer) {
+  const src = new Uint8Array(rawBuffer);
+  if (src.length < 4 || src[0] !== 0xff || src[1] !== 0xd8) return null;
+
+  const out = [0xff, 0xd8];
+  let i = 2;
+
+  while (i < src.length) {
+    if (src[i] !== 0xff) return null;
+    while (i < src.length && src[i] === 0xff) i++;
+    if (i >= src.length) break;
+
+    const marker = src[i];
+    i++;
+
+    // Start of Scan (0xDA): da qui in poi ci sono i dati compressi fino a EOI (0xD9)
+    if (marker === 0xda) {
+      out.push(0xff, 0xda);
+      for (let j = i; j < src.length; j++) out.push(src[j]);
+      return new Uint8Array(out).buffer;
+    }
+
+    if (marker === 0xd9) {
+      out.push(0xff, 0xd9);
+      return new Uint8Array(out).buffer;
+    }
+
+    if ((marker >= 0xd0 && marker <= 0xd7) || marker === 0x01) {
+      out.push(0xff, marker);
+      continue;
+    }
+
+    if (i + 1 >= src.length) return null;
+    const segLen = (src[i] << 8) | src[i + 1];
+    if (segLen < 2 || i + segLen > src.length) return null;
+
+    // Rimuove APP1..APP15 (EXIF, XMP, ICC, GPS) e COM (0xFE); mantiene APP0 (JFIF) e tabelle/SOF
+    const isMetadata = (marker >= 0xe1 && marker <= 0xef) || marker === 0xfe;
+    if (!isMetadata) {
+      out.push(0xff, marker);
+      for (let j = 0; j < segLen; j++) out.push(src[i + j]);
+    }
+
+    i += segLen;
+  }
+
+  return new Uint8Array(out).buffer;
+}
+
+function pulisciPng(rawBuffer) {
+  const src = new Uint8Array(rawBuffer);
+  if (src.length < 8) return null;
+
+  const view = new DataView(rawBuffer);
+  const out = [];
+  for (let k = 0; k < 8; k++) out.push(src[k]);
+
+  const CHUNK_ESSENZIALI = new Set(["IHDR", "PLTE", "IDAT", "IEND", "tRNS", "gAMA", "sRGB"]);
+  let i = 8;
+  let vistoIend = false;
+
+  while (i + 12 <= src.length) {
+    const length = view.getUint32(i, false);
+    const type = String.fromCharCode(src[i + 4], src[i + 5], src[i + 6], src[i + 7]);
+    const totalChunk = 12 + length;
+    if (i + totalChunk > src.length) return null;
+
+    if (CHUNK_ESSENZIALI.has(type)) {
+      for (let j = 0; j < totalChunk; j++) out.push(src[i + j]);
+    }
+
+    i += totalChunk;
+    if (type === "IEND") {
+      vistoIend = true;
+      break;
+    }
+  }
+
+  return vistoIend ? new Uint8Array(out).buffer : null;
+}
+
+function pulisciWebp(rawBuffer) {
+  const src = new Uint8Array(rawBuffer);
+  if (src.length < 12) return null;
+
+  const view = new DataView(rawBuffer);
+  const chunks = [];
+  let i = 12;
+
+  while (i + 8 <= src.length) {
+    const fourCC = String.fromCharCode(src[i], src[i + 1], src[i + 2], src[i + 3]);
+    const size = view.getUint32(i + 4, true);
+    const paddedSize = size + (size % 2);
+    if (i + 8 + paddedSize > src.length) return null;
+
+    // Rimuove EXIF, XMP e profili colore ICCP
+    if (fourCC !== "EXIF" && fourCC !== "XMP " && fourCC !== "ICCP") {
+      chunks.push(src.slice(i, i + 8 + paddedSize));
+    }
+    i += 8 + paddedSize;
+  }
+
+  if (chunks.length === 0) return null;
+  const payloadLen = chunks.reduce((acc, c) => acc + c.length, 0);
+  const out = new Uint8Array(12 + payloadLen);
+  out.set(src.slice(0, 4), 0); // "RIFF"
+  new DataView(out.buffer).setUint32(4, 4 + payloadLen, true);
+  out.set(src.slice(8, 12), 8); // "WEBP"
+
+  let offset = 12;
+  for (const c of chunks) {
+    out.set(c, offset);
+    offset += c.length;
+  }
+  return out.buffer;
+}
+
+function pulisciImmagine(rawBuffer, mimeType) {
+  try {
+    if (mimeType === "image/jpeg") return pulisciJpeg(rawBuffer);
+    if (mimeType === "image/png") return pulisciPng(rawBuffer);
+    if (mimeType === "image/webp") return pulisciWebp(rawBuffer);
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+// --- 0B. Filtri Chat & Selezione Documenti Knowledge Base ---
+function richiedeSegnalazione(messaggio) {
+  const testo = String(messaggio || "").toLowerCase();
+  const pattern = [
+    /\b(vorrei|voglio|devo|posso|come)\s+(fare\s+una\s+)?segnalaz/,
+    /\b(segnalo|segnalare|denuncio|denunciare|reclamo|esposto)\b/,
+    /\b(buca|buche|lampione\s+spento|perdita\s+d'?acqua|rifiuti\s+abbandonati|disservizio)\b/
+  ];
+  return pattern.some((rx) => rx.test(testo));
+}
+
+function chiedeRomanzatura(messaggio) {
+  const testo = String(messaggio || "").toLowerCase();
+  const pattern = [
+    /\b(scrivi|inventa|racconta|crea)\s+(una\s+)?(storia|racconto|fiaba|poesia|romanzo|scena|dialogo)\b/,
+    /\b(immagina|fai\s+finta|come\s+se\s+fossi|romanza)\b/
+  ];
+  return pattern.some((rx) => rx.test(testo));
+}
+
+function selezionaDocumentiRilevanti(results, queryRicerca, maxChars = 24000) {
+  const docs = Array.isArray(results) ? results : [];
+  if (docs.length === 0) return { testo: "", punteggioMassimo: 0 };
+
+  const stopWords = new Set([
+    "come", "cosa", "dove", "quando", "quale", "quali", "perche", "della", "delle",
+    "degli", "dello", "nella", "nelle", "negli", "nello", "sulla", "sulle", "sugli",
+    "sullo", "alla", "alle", "agli", "allo", "sono", "siamo", "stato", "stata",
+    "questo", "questa", "questi", "queste", "quello", "quella", "parghelia", "comune"
+  ]);
+
+  const termini = String(queryRicerca || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter((t) => t.length >= 3 && !stopWords.has(t));
+
+  const punteggiati = docs.map((doc) => {
+    const titoloNorm = String(doc.titolo || "")
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
+    const corpoNorm = String(doc.contenuto_md || "")
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
+
+    let score = 0;
+    for (const term of termini) {
+      if (titoloNorm.includes(term)) score += 5;
+      if (corpoNorm.includes(term)) score += 1;
+    }
+    return { doc, score };
+  });
+
+  punteggiati.sort((a, b) => b.score - a.score);
+  const punteggioMassimo = punteggiati[0]?.score || 0;
+
+  let totale = 0;
+  const selezionati = [];
+  for (const item of punteggiati) {
+    if (item.score <= 0) continue;
+    const blocco = `### ${item.doc.titolo}\n${item.doc.contenuto_md || ""}`;
+    if (totale + blocco.length > maxChars) {
+      const spazioResiduo = maxChars - totale;
+      if (spazioResiduo > 500) {
+        selezionati.push(blocco.slice(0, spazioResiduo));
+      }
+      break;
+    }
+    selezionati.push(blocco);
+    totale += blocco.length + 2;
+  }
+
+  return {
+    testo: selezionati.join("\n\n"),
+    punteggioMassimo
+  };
+}
+
+// --- 0C. Retention Periodica (Pulizia Record Vecchi & Foto R2) ---
+async function eseguiPulizia(env) {
+  try {
+    if (!env.DB) return;
+    const limiteIso = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
+
+    const vecchiPost = await env.DB.prepare(
+      "SELECT id, foto_key FROM post WHERE stato IN ('scartato', 'archiviata') AND creato_il < ? LIMIT 50"
+    )
+      .bind(limiteIso)
+      .all();
+
+    for (const row of vecchiPost.results || []) {
+      if (row.foto_key && env.FOTO_BUCKET) {
+        await env.FOTO_BUCKET.delete(row.foto_key).catch(() => {});
+      }
+      await env.DB.prepare("DELETE FROM commenti WHERE target_tipo = 'post' AND target_id = ?")
+        .bind(row.id)
+        .run();
+      await env.DB.prepare("DELETE FROM post WHERE id = ?")
+        .bind(row.id)
+        .run();
+    }
+
+    await env.DB.prepare("DELETE FROM commenti WHERE stato = 'scartato' AND creato_il < ?")
+      .bind(limiteIso)
+      .run();
+  } catch (err) {
+    console.error("[retention] Errore pulizia periodica:", err.message);
+  }
+}
 
 // ==========================================
 // 1. HELPER AUTENTICAZIONE, TOTP, RATE LIMIT, CSRF & COOKIE FIRMATI
