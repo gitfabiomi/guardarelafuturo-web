@@ -274,7 +274,6 @@
       border: none;
     }
 
-    /* Widget Chat Flottante in basso a destra */
     .gaf-chat-widget {
       position: fixed;
       right: 18px;
@@ -443,8 +442,8 @@
     </div>
 
     <nav class="tabs">
-      <button class="tab active" onclick="mostraSezione('notizie', this)">Notizie</button>
-      <button class="tab" onclick="mostraSezione('piazza', this)">Segnalazioni riservate</button>
+      <button type="button" class="tab active" data-sezione="notizie">Notizie</button>
+      <button type="button" class="tab" data-sezione="piazza">Segnalazioni riservate</button>
     </nav>
   </div>
 
@@ -484,9 +483,9 @@
         <input type="file" id="post-foto" accept="image/jpeg,image/png,image/webp" />
         <div class="cf-turnstile" data-sitekey="0x4AAAAAAGjET3jVeKaGQS9m"></div>
         <div class="gdpr-note">
-          <strong>Informativa riservatezza (GDPR):</strong> le segnalazioni e gli eventuali allegati sono trasmessi in forma riservata al gruppo consiliare <em>"Guardare al Futuro"</em> di Parghelia esclusivamente per finalità di sindacato ispettivo e attività consiliare, senza pubblicazione sul portale. Non inserire dati personali di terzi non necessari; le immagini allegate potrebbero contenere metadati tecnici (es. EXIF/GPS).
+          <strong>Informativa riservatezza (GDPR):</strong> le segnalazioni e gli eventuali allegati sono trasmessi in forma riservata al gruppo consiliare <em>"Guardare al Futuro"</em> di Parghelia esclusivamente per finalità di sindacato ispettivo e attività consiliare, senza pubblicazione sul portale. Non inserire dati personali di terzi non necessari; le immagini allegate vengono ripulite dei metadati tecnici (es. EXIF/GPS).
         </div>
-        <button class="btn" onclick="inviaPost()">Invia segnalazione riservata</button>
+        <button type="button" id="btn-invia-post" class="btn">Invia segnalazione riservata</button>
       </div>
     </section>
   </main>
