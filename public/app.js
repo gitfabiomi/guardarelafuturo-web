@@ -1,3 +1,50 @@
+
+function applicaLingua(lang, salva = true) {
+  const lingua = lang === "en" ? "en" : "it";
+  const diz = window.GAF_I18N?.[lingua];
+  if (!diz) return;
+  document.documentElement.lang = lingua;
+  if (salva) {
+    try { localStorage.setItem("gaf-language", lingua); } catch {}
+  }
+  document.querySelectorAll("[data-i18n]").forEach(el => {
+    const key = el.dataset.i18n;
+    if (diz[key] !== undefined) el.textContent = diz[key];
+  });
+  document.querySelectorAll("[data-i18n-placeholder]").forEach(el => {
+    const key = el.dataset.i18nPlaceholder;
+    if (diz[key] !== undefined) el.placeholder = diz[key];
+  });
+  document.querySelectorAll("[data-language]").forEach(btn => {
+    const active = btn.dataset.language === lingua;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-pressed", String(active));
+  });
+  const english = lingua === "en";
+  document.getElementById("home-tourism-intro")?.classList.toggle("hidden", !english);
+  document.getElementById("home-facebook-feed")?.classList.toggle("hidden", english);
+  document.querySelectorAll('[data-sezione="attivita"], [data-sezione="piazza"], #drawer-chat-btn, #btn-area-riservata-top').forEach(el => {
+    el.classList.toggle("hidden", english);
+  });
+  document.querySelectorAll('.scopri-nav-btn[data-gruppo="attivita"]').forEach(el => el.classList.toggle("hidden", english));
+  if (english && ["attivita","piazza"].includes(document.body.dataset.sezioneAttiva)) {
+    mostraSezione("notizie");
+  }
+  if (english) {
+    document.title = "Discover Parghelia | Guardare al Futuro";
+    const sub = document.querySelector(".header-titles p");
+    if (sub) sub.textContent = "Discover Parghelia";
+  } else {
+    document.title = "Informazione e partecipazione";
+    const sub = document.querySelector(".header-titles p");
+    if (sub) sub.textContent = "Guardare al Futuro Parghelia – Notizie e segnalazioni riservate ai consiglieri";
+  }
+  if (!document.getElementById("sez-scopri")?.classList.contains("hidden")) {
+    const active = document.querySelector(".scopri-nav-btn.active")?.dataset.argomento || "storia";
+    renderSchedaScopri(active);
+  }
+  if (!document.getElementById("sez-mappa")?.classList.contains("hidden")) aggiornaMarkerMappa();
+}
 const SCHEDE_SCOPRI = {
   storia: {
     badge: "Storia e memoria",
@@ -45,6 +92,20 @@ const SCHEDE_SCOPRI = {
   }
 };
 
+const SCHEDE_SCOPRI_EN = {
+  storia: {
+    badge:"History and heritage",
+    titolo:"Old Parghelia, the 1905 earthquake and reconstruction (1905–1926)",
+    descrizione:"From the historic village and maritime traditions to the town’s twentieth-century reconstruction along Corso Vittorio Emanuele III and the 1926 town plan associated with engineer Alberto Bedarida.",
+    punti:["Traces of the old settlement and the memory of the reconstruction after the 1905 earthquake.","The street layout, kerbs and steps made with local granite.","Learn more about Parghelia’s history through the website assistant."]
+  },
+  territorio: {
+    badge:"Landscape and coastline",
+    titolo:"The landscape, Scittarei paths and coastline",
+    descrizione:"A landscape between the hills and the Costa degli Dei, with historic walled paths leading down to the sea (known locally as Scittarei), beaches and a distinctive coastal environment.",
+    punti:["Historic walled paths linking the village, countryside and coastline.","The coastline, beaches and local natural landscape.","Historic routes and places that help visitors understand the area."]
+  }
+};
 const LUOGHI_FALLBACK = [
   {
     id: 1,
@@ -103,36 +164,55 @@ let gafMarkersLayer = null;
 let luoghiCache = [];
 let categoriaMappaAttiva = "Tutti";
 
+function linguaCorrente() {
+  return document.documentElement.lang === "en" ? "en" : "it";
+}
+
+function testoLuogo(luogo, campo) {
+  const en = linguaCorrente() === "en";
+  const traduzioni = window.GAF_I18N?.en?.cards?.[Number(luogo.id)];
+  const chiave = campo === "titolo" ? "title" : campo === "categoria" ? "category" : campo;
+  if (en && traduzioni?.[chiave]) return traduzioni[chiave];
+  if (en && (campo === "descrizione" || campo === "info_utili")) return window.GAF_I18N.en.missingTranslation;
+  return luogo[campo] || "";
+}
+
 function urlGoogleMaps(luogo) {
   const lat = Number(luogo.latitudine);
   const lng = Number(luogo.longitudine);
   if (Number.isFinite(lat) && Number.isFinite(lng)) {
     return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${lat},${lng}`)}`;
   }
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${luogo.titolo} Parghelia VV`)}`;
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${testoLuogo(luogo, "titolo")} Parghelia VV`)}`;
 }
 
 function mostraSchedaLuogo(luogo) {
   const box = document.getElementById("gaf-luogo-scheda");
   if (!box) return;
   if (!luogo) {
-    box.innerHTML = `<p class="meta">Nessun luogo disponibile per questa categoria.</p>`;
+    const t = window.GAF_I18N?.[linguaCorrente()] || window.GAF_I18N.it;
+    box.innerHTML = `<p class="meta">${escapeHtml(t.noPlaces)}</p>`;
     return;
   }
+  const t = window.GAF_I18N?.[linguaCorrente()] || window.GAF_I18N.it;
+  const titolo = testoLuogo(luogo, "titolo");
+  const categoria = testoLuogo(luogo, "categoria") || (linguaCorrente() === "en" ? "Place" : "Luogo");
+  const descrizione = testoLuogo(luogo, "descrizione") || "";
+  const info = testoLuogo(luogo, "info_utili");
   const fotoHtml = luogo.foto_url
-    ? `<img src="${escapeHtml(luogo.foto_url)}" alt="${escapeHtml(luogo.titolo)}" class="luogo-foto" loading="lazy" />`
+    ? `<img src="${escapeHtml(luogo.foto_url)}" alt="${escapeHtml(titolo)}" class="luogo-foto" loading="lazy" />`
     : "";
-  const infoHtml = luogo.info_utili
-    ? `<div class="luogo-info-box"><strong>Informazioni utili:</strong> ${escapeHtml(luogo.info_utili)}</div>`
+  const infoHtml = info
+    ? `<div class="luogo-info-box"><strong>${escapeHtml(t.usefulInfo)}</strong> ${escapeHtml(info)}</div>`
     : "";
 
   box.innerHTML = `
-    <span class="scopri-badge">${escapeHtml(luogo.categoria || "Luogo")}</span>
-    <h3>${escapeHtml(luogo.titolo)}</h3>
+    <span class="scopri-badge">${escapeHtml(categoria)}</span>
+    <h3>${escapeHtml(titolo)}</h3>
     ${fotoHtml}
-    <p>${escapeHtml(luogo.descrizione || "")}</p>
+    <p>${escapeHtml(descrizione)}</p>
     ${infoHtml}
-    <a href="${escapeHtml(urlGoogleMaps(luogo))}" target="_blank" rel="noopener noreferrer" class="btn-maps">Come arrivare</a>
+    <a href="${escapeHtml(urlGoogleMaps(luogo))}" target="_blank" rel="noopener noreferrer" class="btn-maps">${escapeHtml(t.directions)}</a>
   `;
 }
 
@@ -151,7 +231,7 @@ function aggiornaMarkerMappa() {
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
     bounds.push([lat, lng]);
     const marker = L.marker([lat, lng]).addTo(gafMarkersLayer);
-    marker.bindTooltip(escapeHtml(luogo.titolo));
+    marker.bindTooltip(escapeHtml(testoLuogo(luogo, "titolo")));
     marker.on("click", () => {
       gafMap.setView([lat, lng], Math.max(gafMap.getZoom(), 16));
       mostraSchedaLuogo(luogo);
@@ -300,21 +380,23 @@ function escapeHtml(str) {
 function renderSchedaScopri(chiave) {
   const box = document.getElementById("scopri-scheda");
   if (!box) return;
-  const scheda = SCHEDE_SCOPRI[chiave] || SCHEDE_SCOPRI.storia;
+  const archivioSchede = linguaCorrente() === "en" ? SCHEDE_SCOPRI_EN : SCHEDE_SCOPRI;
+  const scheda = archivioSchede[chiave] || archivioSchede.storia;
 
   document.querySelectorAll(".scopri-nav-btn").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.argomento === chiave);
   });
 
   const itemsHtml = scheda.punti.map(p => `<li>${escapeHtml(p)}</li>`).join("");
+  const t = window.GAF_I18N?.[linguaCorrente()] || window.GAF_I18N.it;
   box.innerHTML = `
     <span class="scopri-badge">${escapeHtml(scheda.badge)}</span>
     <h2>${escapeHtml(scheda.titolo)}</h2>
     <p class="meta">${escapeHtml(scheda.descrizione)}</p>
     <ul class="scopri-list">${itemsHtml}</ul>
     <div class="scopri-actions">
-      <button type="button" id="btn-chiedi-archivio" class="btn btn-inline">Chiedi all'Assistente AI</button>
-      <button type="button" id="btn-vai-segnalazione" class="btn btn-inline" data-go-piazza="1">Invia segnalazione riservata</button>
+      <button type="button" id="btn-chiedi-archivio" class="btn btn-inline">${escapeHtml(t.askAssistant)}</button>
+      ${linguaCorrente() === "it" ? '<button type="button" id="btn-vai-segnalazione" class="btn btn-inline" data-go-piazza="1">Invia segnalazione riservata</button>' : ""}
     </div>
   `;
 
@@ -397,6 +479,13 @@ async function inviaPost() {
     alert(data.errore || "Errore durante l'invio.");
   }
 }
+
+document.querySelectorAll("[data-language]").forEach(btn => btn.addEventListener("click", () => applicaLingua(btn.dataset.language)));
+document.getElementById("home-open-map")?.addEventListener("click", () => mostraSezione("scopri"));
+document.getElementById("home-open-history")?.addEventListener("click", () => mostraSezione("storia", "storia"));
+let linguaSalvata = "it";
+try { linguaSalvata = localStorage.getItem("gaf-language") || "it"; } catch {}
+applicaLingua(linguaSalvata, false);
 
 document.getElementById("btn-torna-home")?.addEventListener("click", () => {
   mostraSezione("notizie");
