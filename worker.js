@@ -398,44 +398,45 @@ function bytesToHex(bytes) {
 }
 
 async function verificaPasswordLocale(passwordArchiviata, passwordRicevuta) {
-  const archiviata = String(passwordArchiviata || "");
+  const archiviata = String(passwordArchiviata || "").trim();
   const ricevuta = String(passwordRicevuta || "");
   if (!archiviata || !ricevuta) return false;
 
-  if (archiviata.startsWith("pbkdf2$")) {
-    const parti = archiviata.split("$");
-    if (parti.length !== 4) return false;
-    const iterazioni = Number(parti[1]);
-    if (!Number.isInteger(iterazioni) || iterazioni < 10000 || iterazioni > PBKDF2_MAX_ITERAZIONI) {
-      return false;
-    }
-    const saltBytes = hexToBytes(parti[2]);
-    const hashAttesoHex = parti[3].toLowerCase();
-    if (!saltBytes || !/^[0-9a-f]{32,}$/.test(hashAttesoHex)) return false;
-
-    const enc = new TextEncoder();
-    const baseKey = await crypto.subtle.importKey(
-      "raw",
-      enc.encode(ricevuta),
-      "PBKDF2",
-      false,
-      ["deriveBits"]
-    );
-    const bits = await crypto.subtle.deriveBits(
-      {
-        name: "PBKDF2",
-        salt: saltBytes,
-        iterations: iterazioni,
-        hash: "SHA-256"
-      },
-      baseKey,
-      hashAttesoHex.length * 4
-    );
-    const calcolatoHex = bytesToHex(new Uint8Array(bits));
-    return confrontaUguale(calcolatoHex, hashAttesoHex);
+  // Accetta esclusivamente hash PBKDF2-SHA256 (nessun fallback in chiaro)
+  if (!archiviata.startsWith("pbkdf2$")) {
+    return false;
   }
 
-  return confrontaUguale(archiviata.trim(), ricevuta);
+  const parti = archiviata.split("$");
+  if (parti.length !== 4) return false;
+  const iterazioni = Number(parti[1]);
+  if (!Number.isInteger(iterazioni) || iterazioni < 10000 || iterazioni > PBKDF2_MAX_ITERAZIONI) {
+    return false;
+  }
+  const saltBytes = hexToBytes(parti[2]);
+  const hashAttesoHex = parti[3].toLowerCase();
+  if (!saltBytes || !/^[0-9a-f]{32,}$/.test(hashAttesoHex)) return false;
+
+  const enc = new TextEncoder();
+  const baseKey = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(ricevuta),
+    "PBKDF2",
+    false,
+    ["deriveBits"]
+  );
+  const bits = await crypto.subtle.deriveBits(
+    {
+      name: "PBKDF2",
+      salt: saltBytes,
+      iterations: iterazioni,
+      hash: "SHA-256"
+    },
+    baseKey,
+    hashAttesoHex.length * 4
+  );
+  const calcolatoHex = bytesToHex(new Uint8Array(bits));
+  return confrontaUguale(calcolatoHex, hashAttesoHex);
 }
 
 async function creaCookieSessione(username, ruolo, env) {
@@ -486,47 +487,30 @@ async function verificaCookieOauthState(request, stateRicevuto, env) {
   }
 }
 
-function caricaUtentiLocali(env, diagnostica = null) {
+function caricaUtentiLocali(env) {
   const utenti = [];
   const chiaviSecret = ["ADMIN_DANIELE", "ADMIN_PASQUALE", "ADMIN_FABIO", "ADMIN_TMP"];
 
   for (const chiave of chiaviSecret) {
-    let esito = "assente";
     try {
       const raw = env[chiave];
-      if (raw === undefined || raw === null || raw === "") {
-        if (diagnostica) diagnostica.push({ secret: chiave, esito });
-        continue;
-      }
+      if (raw === undefined || raw === null || raw === "") continue;
 
-      let u;
-      try {
-        u = typeof raw === "string" ? JSON.parse(raw) : raw;
-      } catch {
-        esito = "json_non_valido";
-        if (diagnostica) diagnostica.push({ secret: chiave, esito });
-        continue;
-      }
+      const u = typeof raw === "string" ? JSON.parse(raw) : raw;
+      if (!u || typeof u.username !== "string" || typeof u.password !== "string") continue;
 
-      if (!u || typeof u.username !== "string" || typeof u.password !== "string") {
-        esito = "campi_non_validi";
-      } else {
-        const username = u.username.trim();
-        const password = u.password;
-        const totp_secret = typeof u.totp_secret === "string"
-          ? u.totp_secret.replace(/\s+/g, "").toUpperCase()
-          : "";
-        if (username.length > 0 && password.length >= 8) {
-          utenti.push({ username, password, totp_secret });
-          esito = "caricato";
-        } else {
-          esito = "valori_non_validi";
-        }
+      const username = u.username.trim();
+      const password = u.password.trim();
+      const totp_secret = typeof u.totp_secret === "string"
+        ? u.totp_secret.replace(/\s+/g, "").toUpperCase()
+        : "";
+
+      if (username.length > 0 && password.startsWith("pbkdf2$")) {
+        utenti.push({ username, password, totp_secret });
       }
     } catch {
-      esito = "errore_lettura";
+      // Ignora eventuali secret non validi
     }
-    if (diagnostica) diagnostica.push({ secret: chiave, esito });
   }
 
   return utenti;
@@ -714,12 +698,8 @@ async function inviaNotificaTelegram(env, { categoria, titolo, esitoAi, haFoto, 
   const token = String(env.TELEGRAM_BOT_TOKEN || "").trim();
   const chatId = String(env.TELEGRAM_CHAT_ID || "").trim();
 
-  // Diagnostica: non registrare mai token o chat ID nei log.
   if (!token || !chatId) {
-    console.error("[telegram] Notifica non inviata: configurazione incompleta.", {
-      tokenConfigurato: Boolean(token),
-      chatIdConfigurato: Boolean(chatId)
-    });
+    console.error("[telegram] Notifica non inviata: configurazione incompleta.");
     return;
   }
 
@@ -754,7 +734,7 @@ async function inviaNotificaTelegram(env, { categoria, titolo, esitoAi, haFoto, 
     let risultato = null;
     try {
       risultato = await res.json();
-    } catch (parseErr) {
+    } catch {
       console.error("[telegram] Risposta non leggibile da Telegram. HTTP:", res.status);
       return;
     }
@@ -764,10 +744,7 @@ async function inviaNotificaTelegram(env, { categoria, titolo, esitoAi, haFoto, 
         httpStatus: res.status,
         errore: risultato && risultato.description ? risultato.description : "Risposta Telegram non valida"
       });
-      return;
     }
-
-    console.info("[telegram] Notifica inviata correttamente.");
   } catch (err) {
     console.error("[telegram] Eccezione durante l'invio:", err && err.message ? err.message : "errore sconosciuto");
   }
@@ -824,7 +801,7 @@ async function handleFotoGet(request, url, env) {
     const headers = new Headers();
     headers.set("Content-Type", obj.httpMetadata?.contentType || "image/jpeg");
     headers.set("Content-Disposition", "inline");
-    headers.set("Cache-Control", "no-store");
+    headers.set("Cache-Control", "no-store, private");
     return new Response(obj.body, { headers });
   } catch (err) {
     return new Response("Errore recupero foto: " + err.message, { status: 500 });
@@ -1246,7 +1223,7 @@ async function handleChatPost(request, env) {
 }
 
 // ==========================================
-// 4. API LOGIN OAUTH (SUPERADMIN + STATE) & LOGIN LOCALE (4 ADMIN + TOTP OBBLIGATORIO)
+// 4. API LOGIN OAUTH (SUPERADMIN + STATE) & LOGIN LOCALE (ADMIN + TOTP OBBLIGATORIO)
 // ==========================================
 async function handleAuthGet(request, env) {
   const url = new URL(request.url);
@@ -1361,25 +1338,15 @@ async function handleLoginPost(request, env) {
       return Response.json({ ok: false, errore: "Inserisci nome utente e password." }, { status: 400 });
     }
 
-    const diagnosticaSecrets = [];
-    const locali = caricaUtentiLocali(env, diagnosticaSecrets);
+    const locali = caricaUtentiLocali(env);
     const utente = locali.find(u => confrontaUguale(u.username.toLowerCase(), username.toLowerCase()));
 
     const passwordValida = utente ? await verificaPasswordLocale(utente.password, password) : false;
-    console.info("[auth-diagnostic]", JSON.stringify({
-      fase: "verifica_password",
-      secrets: diagnosticaSecrets,
-      account_corrispondente: Boolean(utente),
-      formato_password: utente ? (utente.password.startsWith("pbkdf2$") ? "pbkdf2" : "testo") : "non_disponibile",
-      password_corretta: Boolean(passwordValida)
-    }));
     if (!utente || !passwordValida) {
       return Response.json({ ok: false, errore: "Credenziali non valide." }, { status: 401 });
     }
 
-    const totpConfigurato = Boolean(utente.totp_secret && utente.totp_secret.length >= 16);
-    if (!totpConfigurato) {
-      console.info("[auth-diagnostic]", JSON.stringify({ fase: "totp", configurato: false }));
+    if (!utente.totp_secret || utente.totp_secret.length < 16) {
       return Response.json(
         { ok: false, errore: "Account non abilitato: configurazione TOTP mancante o non valida." },
         { status: 403 }
@@ -1387,12 +1354,10 @@ async function handleLoginPost(request, env) {
     }
 
     if (!totp) {
-      console.info("[auth-diagnostic]", JSON.stringify({ fase: "totp", configurato: true, codice_presentato: false }));
       return Response.json({ ok: false, errore: "Inserisci il codice a 6 cifre di Google Authenticator." }, { status: 401 });
     }
 
     const valido = await verificaTotp(utente.totp_secret, totp);
-    console.info("[auth-diagnostic]", JSON.stringify({ fase: "totp", configurato: true, codice_presentato: true, codice_valido: Boolean(valido) }));
     if (!valido) {
       return Response.json({ ok: false, errore: "Codice Authenticator non valido o scaduto." }, { status: 401 });
     }
@@ -1564,12 +1529,25 @@ async function handleAdminPost(request, env) {
 // ==========================================
 // 6. ROUTER PRINCIPALE DEL WORKER + HEADER SICUREZZA
 // ==========================================
-function aggiungiHeaderSicurezza(response) {
+function isPercorsoRiservato(pathname) {
+  return (
+    pathname === "/api/admin" ||
+    pathname === "/api/login" ||
+    pathname === "/api/logout" ||
+    pathname === "/api/auth" ||
+    pathname.startsWith("/api/foto/")
+  );
+}
+
+function aggiungiHeaderSicurezza(response, pathname) {
   const res = new Response(response.body, response);
   res.headers.set("X-Content-Type-Options", "nosniff");
   res.headers.set("X-Frame-Options", "SAMEORIGIN");
   res.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   res.headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  if (isPercorsoRiservato(pathname)) {
+    res.headers.set("Cache-Control", "no-store, private");
+  }
   res.headers.set(
     "Content-Security-Policy",
     [
@@ -1614,7 +1592,7 @@ export default {
       response = await env.ASSETS.fetch(request);
     }
 
-    return aggiungiHeaderSicurezza(response);
+    return aggiungiHeaderSicurezza(response, url.pathname);
   },
 
   async scheduled(event, env, ctx) {
