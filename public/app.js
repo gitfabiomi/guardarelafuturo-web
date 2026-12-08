@@ -47,7 +47,8 @@ const SCHEDE_SCOPRI = {
 
 function aggiornaNavigazione(nome) {
   const isHome = nome === "notizie";
-  document.body.dataset.sezioneAttiva = nome;
+  const statoSfondo = (nome === "storia" || nome === "attivita") ? "scopri" : (nome === "mappa" ? "scopri" : nome);
+  document.body.dataset.sezioneAttiva = statoSfondo;
 
   const btnHome = document.getElementById("btn-torna-home");
   if (btnHome) btnHome.classList.toggle("hidden", isHome);
@@ -68,18 +69,22 @@ function aggiornaNavigazione(nome) {
 
   const mainEl = document.getElementById("main-container");
   if (mainEl) {
-    mainEl.classList.toggle("wide-main", nome === "scopri");
+    mainEl.classList.toggle("wide-main", nome === "storia" || nome === "attivita" || nome === "mappa");
   }
 }
 
-function mostraSezione(nome) {
+function mostraSezione(nome, argomentoIniziale) {
+  const mostraStoriaAttivita = nome === "storia" || nome === "attivita";
   document.getElementById("sez-notizie")?.classList.toggle("hidden", nome !== "notizie");
-  document.getElementById("sez-scopri")?.classList.toggle("hidden", nome !== "scopri");
+  document.getElementById("sez-scopri")?.classList.toggle("hidden", !mostraStoriaAttivita);
+  document.getElementById("sez-mappa")?.classList.toggle("hidden", nome !== "mappa");
   document.getElementById("sez-piazza")?.classList.toggle("hidden", nome !== "piazza");
+
   aggiornaNavigazione(nome);
-  if (nome === "scopri") {
-    const attivo = document.querySelector(".scopri-nav-btn.active")?.dataset.argomento || "storia";
-    renderSchedaScopri(attivo);
+
+  if (mostraStoriaAttivita) {
+    const argomento = argomentoIniziale || (nome === "attivita" ? "attivita" : "storia");
+    renderSchedaScopri(argomento);
   }
 }
 
@@ -221,7 +226,14 @@ document.getElementById("btn-torna-home")?.addEventListener("click", () => {
 
 document.querySelectorAll(".nav-pill-btn[data-sezione], .drawer-item[data-sezione]").forEach((btn) => {
   btn.addEventListener("click", () => {
-    mostraSezione(btn.dataset.sezione);
+    const sez = btn.dataset.sezione;
+    if (sez === "storia") {
+      mostraSezione("storia", "storia");
+    } else if (sez === "attivita") {
+      mostraSezione("attivita", "attivita");
+    } else {
+      mostraSezione(sez);
+    }
     chiudiMenuLaterale();
   });
 });
