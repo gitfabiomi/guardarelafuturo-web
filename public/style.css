@@ -1,9 +1,3 @@
-/* ==========================================================================
-   GUARDARE AL FUTURO – PARGHELIA
-   Palette istituzionale esistente (#1b2f5c blu, #f2c922 / #ddb514 oro/giallo)
-   Sfondo dinamico per sezione: /sfondo.png (Home), /segnalazioni.webp, /scopri.webp
-   ========================================================================== */
-
 :root {
   --primary: #1b2f5c;
   --primary-dark: #122142;
@@ -12,7 +6,6 @@
   --accent-soft: #fef9c3;
   --accent-border: #fde047;
   --surface: rgba(255, 255, 255, 0.96);
-  --surface-solid: #ffffff;
   --surface-muted: #f1f5f9;
   --text: #1a1a1a;
   --muted: #475569;
@@ -24,7 +17,6 @@
   --danger-bg: #fee2e2;
   --danger-text: #991b1b;
   --danger-border: #fca5a5;
-  --warn-bg: #fef9c3;
   --warn-text: #854d0e;
   --info-bg: #dbeafe;
   --info-text: #1e40af;
@@ -64,33 +56,33 @@ textarea:focus-visible {
   display: none !important;
 }
 
-/* ==========================================================================
-   PORTALE PUBBLICO (INDEX.HTML) + SFONDO DINAMICO PER SEZIONE
-   ========================================================================== */
-
+/* Sfondo dinamico per sezione */
 body.public-portal {
   min-height: 100vh;
   padding-bottom: 84px;
-  background-color: #f8fafc;
-  background-image:
-    linear-gradient(rgba(248, 250, 252, 0.84), rgba(248, 250, 252, 0.90)),
-    var(--bg-sezione, url('/sfondo.png'));
+  background-color: #e2e8f0;
   background-size: cover;
   background-position: center;
+  background-repeat: no-repeat;
   background-attachment: fixed;
-  transition: background-image 0.25s ease;
 }
 
 body.public-portal[data-sezione-attiva="notizie"] {
-  --bg-sezione: url('/sfondo.png');
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.78)),
+    url('/sfondo.png');
 }
 
 body.public-portal[data-sezione-attiva="piazza"] {
-  --bg-sezione: url('/segnalazioni.webp');
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.68), rgba(255, 255, 255, 0.74)),
+    url('/segnalazioni.webp');
 }
 
 body.public-portal[data-sezione-attiva="scopri"] {
-  --bg-sezione: url('/scopri.webp');
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.68), rgba(255, 255, 255, 0.74)),
+    url('/scopri.webp');
 }
 
 .sticky-top {
@@ -185,7 +177,6 @@ header p {
   line-height: 1.4;
 }
 
-/* Barra azioni pulita: in Home solo Segnalazioni + Menu a destra; fuori Home anche Home */
 .nav-strip {
   background: rgba(255, 255, 255, 0.98);
   border-bottom: 1px solid var(--border);
@@ -255,7 +246,7 @@ header p {
   background: var(--primary-dark);
 }
 
-/* Menu a scomparsa a destra (senza fronzoli) */
+/* Menu a scomparsa a destra */
 .side-drawer-backdrop {
   position: fixed;
   inset: 0;
@@ -326,7 +317,6 @@ header p {
   font-size: 0.92rem;
   font-weight: 600;
   cursor: pointer;
-  text-decoration: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -344,13 +334,6 @@ header p {
   color: var(--primary);
 }
 
-.drawer-sep {
-  height: 1px;
-  background: var(--border);
-  margin: 6px 0;
-}
-
-/* Main pubblico: in Home resta snello e centrato sulla timeline */
 main.home-main {
   max-width: 760px;
   margin: 20px auto;
@@ -363,7 +346,7 @@ main.wide-main {
 
 .card {
   background: var(--surface);
-  border: 1px solid rgba(27, 47, 92, 0.10);
+  border: 1px solid rgba(27, 47, 92, 0.12);
   border-radius: 12px;
   padding: 18px;
   margin-bottom: 16px;
@@ -720,10 +703,7 @@ textarea:focus {
   background: var(--accent-hover);
 }
 
-/* ==========================================================================
-   DASHBOARD CONSIGLIERI (ADMIN.HTML) – STESSA PALETTE BLU E ORO
-   ========================================================================== */
-
+/* Dashboard consiglieri (admin.html) */
 body.admin-portal {
   min-height: 100vh;
   background-color: #f8fafc;
