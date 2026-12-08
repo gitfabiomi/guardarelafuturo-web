@@ -486,16 +486,31 @@ async function verificaCookieOauthState(request, stateRicevuto, env) {
   }
 }
 
-function caricaUtentiLocali(env) {
+function caricaUtentiLocali(env, diagnostica = null) {
   const utenti = [];
   const chiaviSecret = ["ADMIN_DANIELE", "ADMIN_PASQUALE", "ADMIN_FABIO", "ADMIN_TMP"];
 
   for (const chiave of chiaviSecret) {
+    let esito = "assente";
     try {
       const raw = env[chiave];
-      if (!raw) continue;
-      const u = typeof raw === "string" ? JSON.parse(raw) : raw;
-      if (u && typeof u.username === "string" && typeof u.password === "string") {
+      if (raw === undefined || raw === null || raw === "") {
+        if (diagnostica) diagnostica.push({ secret: chiave, esito });
+        continue;
+      }
+
+      let u;
+      try {
+        u = typeof raw === "string" ? JSON.parse(raw) : raw;
+      } catch {
+        esito = "json_non_valido";
+        if (diagnostica) diagnostica.push({ secret: chiave, esito });
+        continue;
+      }
+
+      if (!u || typeof u.username !== "string" || typeof u.password !== "string") {
+        esito = "campi_non_validi";
+      } else {
         const username = u.username.trim();
         const password = u.password;
         const totp_secret = typeof u.totp_secret === "string"
@@ -503,11 +518,15 @@ function caricaUtentiLocali(env) {
           : "";
         if (username.length > 0 && password.length >= 8) {
           utenti.push({ username, password, totp_secret });
+          esito = "caricato";
+        } else {
+          esito = "valori_non_validi";
         }
       }
     } catch {
-      // Ignora eventuali secret vuoti o non validi
+      esito = "errore_lettura";
     }
+    if (diagnostica) diagnostica.push({ secret: chiave, esito });
   }
 
   return utenti;
@@ -1319,15 +1338,25 @@ async function handleLoginPost(request, env) {
       return Response.json({ ok: false, errore: "Inserisci nome utente e password." }, { status: 400 });
     }
 
-    const locali = caricaUtentiLocali(env);
+    const diagnosticaSecrets = [];
+    const locali = caricaUtentiLocali(env, diagnosticaSecrets);
     const utente = locali.find(u => confrontaUguale(u.username.toLowerCase(), username.toLowerCase()));
 
     const passwordValida = utente ? await verificaPasswordLocale(utente.password, password) : false;
+    console.info("[auth-diagnostic]", JSON.stringify({
+      fase: "verifica_password",
+      secrets: diagnosticaSecrets,
+      account_corrispondente: Boolean(utente),
+      formato_password: utente ? (utente.password.startsWith("pbkdf2$") ? "pbkdf2" : "testo") : "non_disponibile",
+      password_corretta: Boolean(passwordValida)
+    }));
     if (!utente || !passwordValida) {
       return Response.json({ ok: false, errore: "Credenziali non valide." }, { status: 401 });
     }
 
-    if (!utente.totp_secret || utente.totp_secret.length < 16) {
+    const totpConfigurato = Boolean(utente.totp_secret && utente.totp_secret.length >= 16);
+    if (!totpConfigurato) {
+      console.info("[auth-diagnostic]", JSON.stringify({ fase: "totp", configurato: false }));
       return Response.json(
         { ok: false, errore: "Account non abilitato: configurazione TOTP mancante o non valida." },
         { status: 403 }
@@ -1335,10 +1364,12 @@ async function handleLoginPost(request, env) {
     }
 
     if (!totp) {
+      console.info("[auth-diagnostic]", JSON.stringify({ fase: "totp", configurato: true, codice_presentato: false }));
       return Response.json({ ok: false, errore: "Inserisci il codice a 6 cifre di Google Authenticator." }, { status: 401 });
     }
 
     const valido = await verificaTotp(utente.totp_secret, totp);
+    console.info("[auth-diagnostic]", JSON.stringify({ fase: "totp", configurato: true, codice_presentato: true, codice_valido: Boolean(valido) }));
     if (!valido) {
       return Response.json({ ok: false, errore: "Codice Authenticator non valido o scaduto." }, { status: 401 });
     }
