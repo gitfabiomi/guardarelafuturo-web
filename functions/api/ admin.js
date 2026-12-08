@@ -1,246 +1,270 @@
-<!DOCTYPE html>
-<html lang="it">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Moderazione – Parghelia Civica</title>
-  <style>
-    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    body { margin: 0; background: #f4f6f9; color: #1f2937; padding: 16px; }
-    main { max-width: 720px; margin: 0 auto; }
-    .card { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 14px; margin-bottom: 14px; }
-    input, select, textarea { width: 100%; padding: 9px; margin-bottom: 10px; border: 1px solid #d1d5db; border-radius: 8px; }
-    .btn { padding: 8px 12px; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; color: #fff; background: #0f4c81; }
-    .btn-ok { background: #16a34a; }
-    .btn-no { background: #dc2626; }
-    .btn-warn { background: #d97706; }
-    .ai-note { background: #fef9c3; border: 1px solid #fde047; padding: 8px; border-radius: 6px; font-size: 0.85rem; margin-bottom: 8px; }
-    .notizia-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-    .nascosta { opacity: 0.72; background: #f9fafb; }
-    .tag { display: inline-block; font-size: 0.75rem; font-weight: 600; padding: 2px 8px; border-radius: 99px; margin-left: 6px; }
-    .tag-vis { background: #dcfce7; color: #166534; }
-    .tag-nas { background: #fee2e2; color: #991b1b; }
-    .foto-anteprima { width: 100%; max-height: 280px; object-fit: cover; border-radius: 8px; margin: 8px 0 10px; border: 1px solid #e5e7eb; }
-    .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
-    .hidden { display: none; }
-  </style>
-</head>
-<body>
-  <main>
-    <h1>Pannello Moderazione</h1>
+function esc(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
 
-    <div id="login-box" class="card">
-      <p>Area riservata ai consiglieri autorizzati.</p>
-      <a href="/api/auth" class="btn" style="display:inline-block; text-decoration:none;">Accedi con GitHub</a>
-    </div>
+function formatData(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleString("it-IT");
+}
 
-    <div id="admin-panel" class="hidden">
-      <p id="benvenuto" style="font-weight:600;"></p>
+function isBloccatoAi(esitoAi) {
+  return String(esitoAi || "").includes("[BLOCCATO AI]");
+}
 
-      <div class="card">
-        <h2>Pubblica nuova Notizia</h2>
-        <select id="not-cat">
-          <option value="Comunicato">Comunicato</option>
-          <option value="Consiglio Comunale">Consiglio Comunale</option>
-          <option value="Servizi e Avvisi">Servizi e Avvisi</option>
-        </select>
-        <input type="text" id="not-titolo" placeholder="Titolo notizia" maxlength="150" />
-        <textarea id="not-testo" rows="4" placeholder="Testo della notizia..." maxlength="5000"></textarea>
-        <label style="display:flex; align-items:center; gap:8px; margin-bottom:10px; font-size:0.9rem;">
-          <input type="checkbox" id="not-comm" checked style="width:auto; margin:0;" /> Abilita commenti dei cittadini
-        </label>
-        <button class="btn" onclick="pubblicaNotizia()">Pubblica Notizia</button>
-      </div>
+function renderFotoAdmin(fotoKey, titolo) {
+  if (!fotoKey) return "";
+  const url = `/api/foto/${encodeURIComponent(fotoKey)}`;
+  return `
+    <img src="${url}" alt="Allegato: ${esc(titolo)}" class="foto-anteprima" loading="lazy" />
+    <div><a href="${url}" target="_blank" rel="noopener noreferrer" class="foto-link">Apri foto originale in nuova scheda ↗</a></div>
+  `;
+}
 
-      <h2>Gestione Notizie</h2>
-      <div id="lista-notizie-admin"></div>
-
-      <h2>Post in attesa di approvazione</h2>
-      <div id="coda-post"></div>
-
-      <h2>Gestione Segnalazioni & Post pubblicati</h2>
-      <div id="lista-post-gestiti"></div>
-
-      <h2>Commenti in attesa di approvazione</h2>
-      <div id="coda-commenti"></div>
-
-      <h2>Segnalazioni riservate (solo per voi)</h2>
-      <div id="coda-private"></div>
-    </div>
-  </main>
-
-  <script>
-    // Protezione anti-XSS: converte caratteri speciali HTML in testo sicuro
-    function esc(str) {
-      return String(str ?? "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#39;");
+function raccogliSegnalazioniRiservate(data) {
+  const tutte = [
+    ...(data.segnalazioniPrivate || []),
+    ...(data.postInAttesa || []).filter(p => Number(p.solo_privato) === 1),
+    ...(data.postGestiti || []).filter(p => Number(p.solo_privato) === 1)
+  ];
+  const mappa = new Map();
+  for (const item of tutte) {
+    if (item && item.id != null && !mappa.has(Number(item.id))) {
+      mappa.set(Number(item.id), item);
     }
+  }
+  return Array.from(mappa.values()).sort((a, b) => String(b.creato_il || "").localeCompare(String(a.creato_il || "")));
+}
 
-    function renderFotoAdmin(fotoKey, titolo) {
-      if (!fotoKey) return "";
-      return `<img src="/api/foto/${encodeURIComponent(fotoKey)}" alt="Allegato: ${esc(titolo)}" class="foto-anteprima" loading="lazy" />`;
-    }
+async function loginLocale(e) {
+  e.preventDefault();
+  const errBox = document.getElementById("login-errore");
+  errBox.textContent = "";
+  const username = document.getElementById("login-user").value.trim();
+  const password = document.getElementById("login-pass").value;
+  const totp = document.getElementById("login-totp").value.trim();
 
-    async function caricaAdmin() {
-      const res = await fetch("/api/admin");
-      if (res.status === 401) return;
-      const data = await res.json();
-      if (!data.ok) return;
+  const res = await fetch("/api/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username, password, totp })
+  });
+  const data = await res.json();
+  if (!res.ok || !data.ok) {
+    errBox.textContent = data.errore || "Accesso non riuscito.";
+    return;
+  }
+  document.getElementById("login-totp").value = "";
+  caricaAdmin();
+}
 
-      document.getElementById("login-box").classList.add("hidden");
-      document.getElementById("admin-panel").classList.remove("hidden");
-      document.getElementById("benvenuto").innerHTML = `Connesso come @${esc(data.admin)} · <a href="/">Torna al sito</a>`;
+async function logoutAdmin() {
+  await fetch("/api/logout", { method: "POST" }).catch(() => null);
+  document.getElementById("admin-panel").classList.add("hidden");
+  document.getElementById("login-box").classList.remove("hidden");
+  document.getElementById("login-pass").value = "";
+  document.getElementById("login-totp").value = "";
+  document.getElementById("login-errore").textContent = "";
+}
 
-      const notizie = data.notizie || [];
-      document.getElementById("lista-notizie-admin").innerHTML = notizie.length
-        ? notizie.map(n => {
-            const id = Number(n.id);
-            const vis = Number(n.visibile) === 1;
-            const dataStr = n.creato_il ? new Date(n.creato_il).toLocaleDateString("it-IT") : "";
-            return `
-              <div class="card notizia-row ${vis ? "" : "nascosta"}">
-                <div>
-                  <strong>[${esc(n.categoria)}] ${esc(n.titolo)}</strong>
-                  <span class="tag ${vis ? "tag-vis" : "tag-nas"}">${vis ? "Visibile" : "Nascosta"}</span>
-                  <div style="font-size:0.8rem; color:#6b7280; margin-top:4px;">${esc(dataStr)}</div>
-                </div>
-                <button class="btn ${vis ? "btn-warn" : "btn-ok"}" onclick="toggleNotizia(${id}, ${vis ? 0 : 1})">
-                  ${vis ? "Nascondi" : "Ripubblica"}
-                </button>
-              </div>
-            `;
-          }).join("")
-        : '<div class="card">Nessuna notizia presente.</div>';
+async function caricaAdmin() {
+  const res = await fetch("/api/admin");
+  if (res.status === 401) {
+    document.getElementById("admin-panel").classList.add("hidden");
+    document.getElementById("login-box").classList.remove("hidden");
+    return;
+  }
+  const data = await res.json();
+  if (!data.ok) return;
 
-      document.getElementById("coda-post").innerHTML = data.postInAttesa.length
-        ? data.postInAttesa.map(p => {
-            const id = Number(p.id);
-            return `
-              <div class="card">
-                <div class="ai-note"><strong>Analisi AI:</strong> ${esc(p.esito_ai || "-")}</div>
-                <strong>[${esc(p.categoria)}] ${esc(p.titolo)}</strong> ${p.solo_privato ? "<em>(Segnalazione privata)</em>" : ""}
-                ${renderFotoAdmin(p.foto_key, p.titolo)}
-                <textarea id="edit-post-${id}" rows="3" style="margin-top:8px;">${esc(p.contenuto)}</textarea>
-                <button class="btn btn-ok" onclick="modera('modera_post', ${id}, 'approvato')">Approva</button>
-                <button class="btn btn-no" onclick="modera('modera_post', ${id}, 'scartato')">Scarta</button>
-              </div>
-            `;
-          }).join("")
-        : '<div class="card">Nessun post in attesa.</div>';
+  document.getElementById("login-box").classList.add("hidden");
+  document.getElementById("admin-panel").classList.remove("hidden");
+  document.getElementById("benvenuto").innerHTML = `Connesso come @${esc(data.admin)} · <a href="/">Torna al sito</a>`;
 
-      const postGestiti = data.postGestiti || [];
-      document.getElementById("lista-post-gestiti").innerHTML = postGestiti.length
-        ? postGestiti.map(p => {
-            const id = Number(p.id);
-            const vis = p.stato === "approvato";
-            const dataStr = p.creato_il ? new Date(p.creato_il).toLocaleDateString("it-IT") : "";
-            return `
-              <div class="card ${vis ? "" : "nascosta"}">
-                <div>
-                  <strong>[${esc(p.categoria)}] ${esc(p.titolo)}</strong>
-                  <span class="tag ${vis ? "tag-vis" : "tag-nas"}">${vis ? "Visibile" : "Nascosto"}</span>
-                  <div style="font-size:0.8rem; color:#6b7280; margin-top:4px;">${esc(dataStr)}</div>
-                </div>
-                <p style="white-space:pre-line; margin:10px 0 0; font-size:0.92rem;">${esc(p.contenuto)}</p>
-                ${renderFotoAdmin(p.foto_key, p.titolo)}
-                <div class="actions">
-                  <button class="btn ${vis ? "btn-warn" : "btn-ok"}" onclick="cambiaStatoPost(${id}, '${vis ? "nascosto" : "approvato"}')">
-                    ${vis ? "Nascondi" : "Ripubblica"}
-                  </button>
-                  <button class="btn btn-no" onclick="eliminaPost(${id})">Elimina definitivamente</button>
-                </div>
-              </div>
-            `;
-          }).join("")
-        : '<div class="card">Nessun post pubblicato o nascosto.</div>';
+  const riservate = raccogliSegnalazioniRiservate(data);
+  const nuove = riservate.filter(s => (s.stato || "in_attesa") === "in_attesa");
+  const archivio = riservate.filter(s => (s.stato || "in_attesa") !== "in_attesa");
 
-      document.getElementById("coda-commenti").innerHTML = data.commentiInAttesa.length
-        ? data.commentiInAttesa.map(c => {
-            const id = Number(c.id);
-            return `
-              <div class="card">
-                <div class="ai-note"><strong>Analisi AI:</strong> ${esc(c.esito_ai || "-")}</div>
-                <small>Su ${esc(c.target_tipo)} #${Number(c.target_id)}</small>
-                <textarea id="edit-comm-${id}" rows="2" style="margin-top:6px;">${esc(c.contenuto)}</textarea>
-                <button class="btn btn-ok" onclick="modera('modera_commento', ${id}, 'approvato')">Approva</button>
-                <button class="btn btn-no" onclick="modera('modera_commento', ${id}, 'scartato')">Scarta</button>
-              </div>
-            `;
-          }).join("")
-        : '<div class="card">Nessun commento in attesa.</div>';
-
-      document.getElementById("coda-private").innerHTML = data.segnalazioniPrivate.length
-        ? data.segnalazioniPrivate.map(s => `
+  document.getElementById("coda-riservate-nuove").innerHTML = nuove.length
+    ? nuove.map(s => {
+        const id = Number(s.id);
+        const bloccato = isBloccatoAi(s.esito_ai);
+        const badge = bloccato
+          ? '<span class="tag tag-ai">Bloccata da AI</span>'
+          : '<span class="tag tag-nuova">Da esaminare</span>';
+        return `
           <div class="card">
-            <strong>[${esc(s.categoria)}] ${esc(s.titolo)}</strong>
-            <p style="white-space:pre-line;">${esc(s.contenuto)}</p>
+            <div class="ai-note ${bloccato ? "ai-note-bloccato" : ""}"><strong>Analisi AI:</strong> ${esc(s.esito_ai || "Non disponibile")}</div>
+            <div>
+              <strong>[${esc(s.categoria || "Segnalazione")}] ${esc(s.titolo)}</strong>
+              ${badge}
+            </div>
+            <div class="meta-line">Ricevuta il: ${esc(formatData(s.creato_il))} · ID #${id}</div>
+            <textarea id="edit-ris-${id}" rows="3" style="margin-top:10px;">${esc(s.contenuto)}</textarea>
             ${renderFotoAdmin(s.foto_key, s.titolo)}
+            <div class="actions">
+              <button type="button" class="btn btn-ok" data-action="salva-riservata" data-id="${id}" data-stato="esaminata">${bloccato ? "Recupera ed esamina" : "Segna come esaminata"}</button>
+              <button type="button" class="btn btn-warn" data-action="salva-riservata" data-id="${id}" data-stato="archiviata">Archivia</button>
+              <button type="button" class="btn btn-no" data-action="elimina-post" data-id="${id}">Elimina definitivamente</button>
+            </div>
           </div>
-        `).join("")
-        : '<div class="card">Nessuna segnalazione privata.</div>';
-    }
+        `;
+      }).join("")
+    : '<div class="card">Nessuna nuova segnalazione riservata da esaminare.</div>';
 
-    async function pubblicaNotizia() {
-      const payload = {
-        azione: "nuova_notizia",
-        categoria: document.getElementById("not-cat").value,
-        titolo: document.getElementById("not-titolo").value,
-        contenuto: document.getElementById("not-testo").value,
-        commenti_abilitati: document.getElementById("not-comm").checked
-      };
-      const res = await fetch("/api/admin", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
-      if ((await res.json()).ok) {
-        alert("Notizia pubblicata!");
-        document.getElementById("not-titolo").value = "";
-        document.getElementById("not-testo").value = "";
-        caricaAdmin();
-      }
-    }
+  document.getElementById("coda-riservate-archivio").innerHTML = archivio.length
+    ? archivio.map(s => {
+        const id = Number(s.id);
+        const stato = s.stato || "archiviata";
+        return `
+          <div class="card nascosta">
+            <div>
+              <strong>[${esc(s.categoria || "Segnalazione")}] ${esc(s.titolo)}</strong>
+              <span class="tag tag-nas">${esc(stato)}</span>
+            </div>
+            <div class="meta-line">Ricevuta il: ${esc(formatData(s.creato_il))} · ID #${id}</div>
+            <p style="white-space:pre-line; margin:10px 0 6px; font-size:0.92rem;">${esc(s.contenuto)}</p>
+            ${renderFotoAdmin(s.foto_key, s.titolo)}
+            <div class="actions">
+              <button type="button" class="btn btn-sec" data-action="stato-post" data-id="${id}" data-stato="in_attesa">Rimetti da esaminare</button>
+              <button type="button" class="btn btn-no" data-action="elimina-post" data-id="${id}">Elimina definitivamente</button>
+            </div>
+          </div>
+        `;
+      }).join("")
+    : '<div class="card">Nessuna segnalazione esaminata o archiviata.</div>';
 
-    async function toggleNotizia(id, visibile) {
-      const res = await fetch("/api/admin", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ azione: "toggle_notizia", id, visibile })
-      });
-      if ((await res.json()).ok) caricaAdmin();
-    }
+  const commenti = data.commentiInAttesa || [];
+  document.getElementById("coda-commenti-nuovi").innerHTML = commenti.length
+    ? commenti.map(c => {
+        const id = Number(c.id);
+        const bloccato = isBloccatoAi(c.esito_ai);
+        return `
+          <div class="card">
+            <div class="ai-note ${bloccato ? "ai-note-bloccato" : ""}"><strong>Analisi AI:</strong> ${esc(c.esito_ai || "Non disponibile")}</div>
+            <div class="meta-line">Su ${esc(c.target_tipo)} #${Number(c.target_id)} · Ricevuto il: ${esc(formatData(c.creato_il))} · ID #${id}</div>
+            <textarea id="edit-comm-${id}" rows="2" style="margin-top:8px;">${esc(c.contenuto)}</textarea>
+            <div class="actions">
+              <button type="button" class="btn btn-ok" data-action="modera-commento" data-id="${id}" data-stato="approvato">Approva</button>
+              <button type="button" class="btn btn-no" data-action="modera-commento" data-id="${id}" data-stato="scartato">Scarta</button>
+            </div>
+          </div>
+        `;
+      }).join("")
+    : '<div class="card">Nessun commento in attesa di moderazione.</div>';
 
-    async function cambiaStatoPost(id, stato) {
-      const res = await fetch("/api/admin", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ azione: "cambia_stato_post", id, stato })
-      });
-      if ((await res.json()).ok) caricaAdmin();
-    }
+  const notizie = data.notizie || [];
+  document.getElementById("lista-notizie-admin").innerHTML = notizie.length
+    ? notizie.map(n => {
+        const id = Number(n.id);
+        const vis = Number(n.visibile) === 1;
+        const dataStr = n.creato_il ? new Date(n.creato_il).toLocaleDateString("it-IT") : "";
+        return `
+          <div class="card notizia-row ${vis ? "" : "nascosta"}">
+            <div>
+              <strong>[${esc(n.categoria)}] ${esc(n.titolo)}</strong>
+              <span class="tag ${vis ? "tag-vis" : "tag-nas"}">${vis ? "Visibile" : "Nascosta"}</span>
+              <div class="meta-line">${esc(dataStr)}</div>
+            </div>
+            <button type="button" class="btn ${vis ? "btn-warn" : "btn-ok"}" data-action="toggle-notizia" data-id="${id}" data-visibile="${vis ? 0 : 1}">
+              ${vis ? "Nascondi" : "Ripubblica"}
+            </button>
+          </div>
+        `;
+      }).join("")
+    : '<div class="card">Nessuna notizia presente.</div>';
+}
 
-    async function eliminaPost(id) {
-      if (!confirm("Vuoi eliminare definitivamente questa segnalazione dal database?")) return;
-      const res = await fetch("/api/admin", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ azione: "elimina_post", id })
-      });
-      if ((await res.json()).ok) caricaAdmin();
-    }
+async function salvaStatoRiservata(id, stato) {
+  const textarea = document.getElementById(`edit-ris-${id}`);
+  const contenuto = textarea ? textarea.value : "";
+  const res = await fetch("/api/admin", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ azione: "modera_post", id, stato, contenuto })
+  });
+  if ((await res.json()).ok) caricaAdmin();
+}
 
-    async function modera(azione, id, stato) {
-      const campo = azione === "modera_post" ? `edit-post-${id}` : `edit-comm-${id}`;
-      const contenuto = document.getElementById(campo).value;
-      const res = await fetch("/api/admin", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ azione, id, stato, contenuto })
-      });
-      if ((await res.json()).ok) caricaAdmin();
-    }
+async function moderaCommento(id, stato) {
+  const textarea = document.getElementById(`edit-comm-${id}`);
+  const contenuto = textarea ? textarea.value : "";
+  const res = await fetch("/api/admin", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ azione: "modera_commento", id, stato, contenuto })
+  });
+  if ((await res.json()).ok) caricaAdmin();
+}
 
+async function pubblicaNotizia() {
+  const payload = {
+    azione: "nuova_notizia",
+    categoria: document.getElementById("not-cat").value,
+    titolo: document.getElementById("not-titolo").value,
+    contenuto: document.getElementById("not-testo").value,
+    commenti_abilitati: document.getElementById("not-comm").checked
+  };
+  const res = await fetch("/api/admin", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+  if ((await res.json()).ok) {
+    alert("Notizia pubblicata!");
+    document.getElementById("not-titolo").value = "";
+    document.getElementById("not-testo").value = "";
     caricaAdmin();
-  </script>
-</body>
-</html>
+  }
+}
+
+async function toggleNotizia(id, visibile) {
+  const res = await fetch("/api/admin", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ azione: "toggle_notizia", id, visibile })
+  });
+  if ((await res.json()).ok) caricaAdmin();
+}
+
+async function cambiaStatoPost(id, stato) {
+  const res = await fetch("/api/admin", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ azione: "cambia_stato_post", id, stato })
+  });
+  if ((await res.json()).ok) caricaAdmin();
+}
+
+async function eliminaPost(id) {
+  if (!confirm("Vuoi eliminare definitivamente questa segnalazione e l'eventuale foto allegata?")) return;
+  const res = await fetch("/api/admin", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ azione: "elimina_post", id })
+  });
+  if ((await res.json()).ok) caricaAdmin();
+}
+
+document.getElementById("local-login-form")?.addEventListener("submit", loginLocale);
+document.getElementById("btn-logout-admin")?.addEventListener("click", logoutAdmin);
+document.getElementById("btn-pubblica-notizia")?.addEventListener("click", pubblicaNotizia);
+
+document.getElementById("admin-panel")?.addEventListener("click", (e) => {
+  const btn = e.target.closest("button[data-action]");
+  if (!btn) return;
+  const action = btn.dataset.action;
+  const id = Number(btn.dataset.id);
+  if (action === "salva-riservata") salvaStatoRiservata(id, btn.dataset.stato);
+  else if (action === "elimina-post") eliminaPost(id);
+  else if (action === "stato-post") cambiaStatoPost(id, btn.dataset.stato);
+  else if (action === "modera-commento") moderaCommento(id, btn.dataset.stato);
+  else if (action === "toggle-notizia") toggleNotizia(id, Number(btn.dataset.visibile));
+});
+
+caricaAdmin();
