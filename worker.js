@@ -436,13 +436,14 @@ function bytesToHex(bytes) {
 }
 
 async function verificaPasswordLocale(passwordArchiviata, passwordRicevuta) {
-  const archiviata = String(passwordArchiviata || "").trim();
+  const archiviata = String(passwordArchiviata || "");
   const ricevuta = String(passwordRicevuta || "");
   if (!archiviata || !ricevuta) return false;
 
-  // Accetta esclusivamente hash PBKDF2-SHA256 (nessun fallback in chiaro)
+  // Compatibilità: password in chiaro conservata solo nel Secret Cloudflare,
+  // oppure hash PBKDF2-SHA256 per gli account già configurati in quel formato.
   if (!archiviata.startsWith("pbkdf2$")) {
-    return false;
+    return confrontaUguale(archiviata, ricevuta);
   }
 
   const parti = archiviata.split("$");
@@ -538,12 +539,13 @@ function caricaUtentiLocali(env) {
       if (!u || typeof u.username !== "string" || typeof u.password !== "string") continue;
 
       const username = u.username.trim();
-      const password = u.password.trim();
+      // Non applicare trim alla password: gli eventuali spazi fanno parte della credenziale.
+      const password = u.password;
       const totp_secret = typeof u.totp_secret === "string"
         ? u.totp_secret.replace(/\s+/g, "").toUpperCase()
         : "";
 
-      if (username.length > 0 && password.startsWith("pbkdf2$")) {
+      if (username.length > 0 && password.length > 0 && password.length <= 256) {
         utenti.push({ username, password, totp_secret });
       }
     } catch {
