@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Guardare al Futuro Parghelia – Notizie e segnalazioni riservate ai consiglieri</title>
   <link rel="stylesheet" href="/style.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
   <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 </head>
 <body class="public-portal" data-sezione-attiva="notizie">
@@ -91,21 +92,24 @@
       </div>
     </section>
 
-    <!-- SEZIONE 3: SCOPRI PARGHELIA (MAPPA E LUOGHI) -->
+    <!-- SEZIONE 3: SCOPRI PARGHELIA (MAPPA INTERATTIVA) -->
     <section id="sez-mappa" class="hidden">
-      <div class="card">
-        <span class="scopri-badge">Territorio e mappa</span>
-        <h2>Scopri Parghelia – Luoghi e mappa</h2>
-        <p class="meta">Esplora il centro abitato, Piazza Europa, Corso Vittorio Emanuele III, Fitili, contrada Quercia e i percorsi verso la costa.</p>
-        <ul class="scopri-list">
-          <li><strong>Centro e Piazza Europa:</strong> cuore istituzionale e civico del Comune di Parghelia.</li>
-          <li><strong>Corso Vittorio Emanuele III e via Portosalvo:</strong> asse storico e aree soggette a tutela paesaggistica.</li>
-          <li><strong>Scittarei e litorale:</strong> collegamenti storici verso le spiagge e la Costa degli Dei.</li>
-        </ul>
-        <div class="scopri-actions">
-          <a href="https://www.google.com/maps/search/?api=1&query=Parghelia+VV" target="_blank" rel="noopener noreferrer" class="btn btn-link">Apri su Google Maps</a>
-          <a href="https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=38.6786,15.9219" target="_blank" rel="noopener noreferrer" class="btn btn-sec btn-link">Apri Street View Parghelia</a>
+      <div class="card mappa-card">
+        <span class="scopri-badge">Mappa interattiva · OpenStreetMap</span>
+        <h2>Scopri Parghelia</h2>
+        <p class="meta">Tocca un filtro o un segnaposto sulla mappa per aprire la scheda del luogo e avviare le indicazioni su Google Maps.</p>
+
+        <div id="mappa-filtri" class="mappa-filtri" role="group" aria-label="Filtra luoghi per categoria">
+          <button type="button" class="filtro-btn active" data-categoria="Tutti">Tutti</button>
+          <button type="button" class="filtro-btn" data-categoria="Spiagge">Spiagge</button>
+          <button type="button" class="filtro-btn" data-categoria="Luoghi storici">Luoghi storici</button>
+          <button type="button" class="filtro-btn" data-categoria="Parcheggi">Parcheggi</button>
+          <button type="button" class="filtro-btn" data-categoria="Servizi">Servizi</button>
+          <button type="button" class="filtro-btn" data-categoria="Accessi al mare">Accessi al mare</button>
         </div>
+
+        <div id="gaf-mappa-box" class="gaf-mappa-box" aria-label="Mappa interattiva di Parghelia"></div>
+        <div id="gaf-luogo-scheda" class="luogo-scheda"></div>
       </div>
     </section>
 
@@ -172,6 +176,7 @@
     </button>
   </div>
 
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script src="/app.js"></script>
 </body>
 </html>
