@@ -2,9 +2,12 @@ name = "guardarelafuturo-web"
 main = "worker.js"
 compatibility_date = "2024-11-01"
 
+# Tutte le richieste passano dal Worker prima di servire gli asset:
+# le API vengono gestite qui e anche gli asset ricevono gli header di sicurezza.
 [assets]
 directory = "./public"
 binding = "ASSETS"
+run_worker_first = true
 
 [[d1_databases]]
 binding = "DB"
@@ -17,3 +20,7 @@ binding = "AI"
 [[r2_buckets]]
 binding = "FOTO_BUCKET"
 bucket_name = "guardarelafuturo-foto"
+
+# Pulizia giornaliera dei record archiviati/scartati oltre 90 giorni.
+[triggers]
+crons = ["0 3 * * *"]
