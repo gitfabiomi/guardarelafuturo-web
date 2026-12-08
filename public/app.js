@@ -11,6 +11,8 @@ function applicaLingua(lang, salva = true) {
     const key = el.dataset.i18n;
     if (diz[key] !== undefined) el.textContent = diz[key];
   });
+  const chatToggle = document.getElementById("gaf-chat-toggle");
+  if (chatToggle) chatToggle.textContent = diz.chatToggle;
   document.querySelectorAll("[data-i18n-placeholder]").forEach(el => {
     const key = el.dataset.i18nPlaceholder;
     if (diz[key] !== undefined) el.placeholder = diz[key];
@@ -97,13 +99,15 @@ const SCHEDE_SCOPRI_EN = {
     badge:"History and heritage",
     titolo:"Old Parghelia, the 1905 earthquake and reconstruction (1905–1926)",
     descrizione:"From the historic village and maritime traditions to the town’s twentieth-century reconstruction along Corso Vittorio Emanuele III and the 1926 town plan associated with engineer Alberto Bedarida.",
-    punti:["Traces of the old settlement and the memory of the reconstruction after the 1905 earthquake.","The street layout, kerbs and steps made with local granite.","Learn more about Parghelia’s history through the website assistant."]
+    punti:["Traces of the old settlement and the memory of the reconstruction after the 1905 earthquake.","The street layout, kerbs and steps made with local granite.","Learn more about Parghelia’s history through the website assistant."],
+    domandaChat:"Tell me about Parghelia’s history and the reconstruction after the 1905 earthquake."
   },
   territorio: {
     badge:"Landscape and coastline",
     titolo:"The landscape, Scittarei paths and coastline",
     descrizione:"A landscape between the hills and the Costa degli Dei, with historic walled paths leading down to the sea (known locally as Scittarei), beaches and a distinctive coastal environment.",
-    punti:["Historic walled paths linking the village, countryside and coastline.","The coastline, beaches and local natural landscape.","Historic routes and places that help visitors understand the area."]
+    punti:["Historic walled paths linking the village, countryside and coastline.","The coastline, beaches and local natural landscape.","Historic routes and places that help visitors understand the area."],
+    domandaChat:"What are the Scittarei paths and how are they connected to Parghelia’s coastline?"
   }
 };
 const LUOGHI_FALLBACK = [
