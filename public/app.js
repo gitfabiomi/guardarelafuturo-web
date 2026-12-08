@@ -29,9 +29,10 @@ function applicaLingua(lang, salva = true) {
     el.classList.toggle("hidden", english);
   });
   document.querySelectorAll('.scopri-nav-btn[data-gruppo="attivita"]').forEach(el => el.classList.toggle("hidden", english));
-  if (english && ["attivita","piazza"].includes(document.body.dataset.sezioneAttiva)) {
-    mostraSezione("notizie");
-  }
+  const sezionePoliticaAperta = !document.getElementById("sez-piazza")?.classList.contains("hidden") ||
+    ( !document.getElementById("sez-scopri")?.classList.contains("hidden") &&
+      document.querySelector(".scopri-nav-btn.active")?.dataset.gruppo === "attivita");
+  if (english && sezionePoliticaAperta) mostraSezione("notizie");
   if (english) {
     document.title = "Discover Parghelia | Guardare al Futuro";
     const sub = document.querySelector(".header-titles p");
