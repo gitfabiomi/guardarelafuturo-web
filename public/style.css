@@ -1114,3 +1114,48 @@ body.admin-portal {
     font-size: 0.78rem;
   }
 }
+
+
+/* Language selector and tourist welcome panel */
+.language-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid rgba(255,255,255,.45);
+  border-radius: 999px;
+  background: rgba(255,255,255,.08);
+}
+.language-btn {
+  min-width: 34px;
+  border: 0;
+  border-radius: 999px;
+  padding: 6px 8px;
+  background: transparent;
+  color: #fff;
+  font-size: .78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.language-btn.active {
+  background: #fff;
+  color: var(--primary);
+}
+.home-tourism-intro {
+  max-width: 920px;
+  margin: 18px auto;
+  border-top: 3px solid var(--accent);
+}
+.home-tourism-intro h2 {
+  color: var(--primary);
+  margin: 10px 0 8px;
+}
+.home-tourism-intro p {
+  color: var(--text);
+  line-height: 1.6;
+}
+@media (max-width: 520px) {
+  .header-actions { gap: 6px; }
+  .language-btn { min-width: 31px; padding: 6px; }
+  .home-tourism-intro { margin: 12px 0; }
+}
