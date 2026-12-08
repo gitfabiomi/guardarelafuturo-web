@@ -1,5 +1,6 @@
 window.GAF_I18N = {
   it: {
+    chatToggle:"💬 Chat",
     reserved:"Area riservata", maintenance:"⚠️ Sito in manutenzione: il portale è in fase di allestimento e non è ancora disponibile in tutte le sue funzionalità.",
     home:"← Home", privateReports:"Segnalazioni riservate", menu:"Menu", portalSections:"Sezioni del portale",
     homeTimeline:"← Home (Timeline)", history:"Storia", councilActivity:"Attività consiliare", discover:"Scopri Parghelia", aiAssistant:"Assistente AI",
@@ -22,6 +23,7 @@ window.GAF_I18N = {
     }
   },
   en: {
+    chatToggle:"💬 Ask",
     reserved:"Reserved area", maintenance:"⚠️ Website under maintenance: the portal is being developed and some features may not yet be available.",
     home:"← Home", privateReports:"Private reports", menu:"Menu", portalSections:"Explore",
     homeTimeline:"← Home", history:"History", councilActivity:"Council activity", discover:"Discover Parghelia", aiAssistant:"AI assistant",
