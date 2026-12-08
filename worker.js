@@ -440,8 +440,6 @@ async function verificaPasswordLocale(passwordArchiviata, passwordRicevuta) {
   const ricevuta = String(passwordRicevuta || "");
   if (!archiviata || !ricevuta) return false;
 
-  // Compatibilità: password in chiaro conservata solo nel Secret Cloudflare,
-  // oppure hash PBKDF2-SHA256 per gli account già configurati in quel formato.
   if (!archiviata.startsWith("pbkdf2$")) {
     return confrontaUguale(archiviata, ricevuta);
   }
@@ -480,7 +478,7 @@ async function verificaPasswordLocale(passwordArchiviata, passwordRicevuta) {
 
 async function creaCookieSessione(username, ruolo, env) {
   const segreto = validaSegretoSessione(env);
-  const scadenza = Date.now() + 7 * 24 * 60 * 60 * 1000; // 7 giorni
+  const scadenza = Date.now() + 7 * 24 * 60 * 60 * 1000;
   const ruoloPulito = ruolo === "superadmin" ? "superadmin" : "admin";
   const payload = `${username}|${ruoloPulito}|${scadenza}`;
   const sig = await firma(payload, segreto);
@@ -495,7 +493,7 @@ function creaCookieLogoutSessione() {
 async function creaCookieOauthState(env) {
   const segreto = validaSegretoSessione(env);
   const nonce = crypto.randomUUID();
-  const scadenza = Date.now() + 5 * 60 * 1000; // 5 minuti
+  const scadenza = Date.now() + 5 * 60 * 1000;
   const payload = `${nonce}|${scadenza}`;
   const sig = await firma(payload, segreto);
   const stateToken = btoa(`${payload}|${sig}`);
@@ -539,7 +537,6 @@ function caricaUtentiLocali(env) {
       if (!u || typeof u.username !== "string" || typeof u.password !== "string") continue;
 
       const username = u.username.trim();
-      // Non applicare trim alla password: gli eventuali spazi fanno parte della credenziale.
       const password = u.password;
       const totp_secret = typeof u.totp_secret === "string"
         ? u.totp_secret.replace(/\s+/g, "").toUpperCase()
@@ -616,7 +613,6 @@ async function verificaTotp(secretBase32, codiceUtente) {
   }
 }
 
-// Rate limiting fail-closed: usa esclusivamente i binding atomici Cloudflare [[ratelimits]]
 async function verificaRateLimitFinestra(request, bucket, env) {
   const ip = request.headers.get("CF-Connecting-IP") || "anon";
   const nomeBinding = `RL_${bucket.toUpperCase()}`;
@@ -773,8 +769,96 @@ async function inviaNotificaTelegram(env, { categoria, titolo, esitoAi, haFoto, 
 }
 
 // ==========================================
-// 2. API PUBBLICA: GET /api/contenuti & API RISERVATA: GET /api/foto/:key
+// 2. API PUBBLICA: GET /api/contenuti, GET /api/luoghi & API RISERVATA: GET /api/foto/:key
 // ==========================================
+const LUOGHI_INIZIALI = [
+  {
+    id: 1,
+    titolo: "Spiaggia Michelino",
+    categoria: "Spiagge",
+    latitudine: 38.6746,
+    longitudine: 15.9268,
+    descrizione: "Caletta sabbiosa incastonata sotto il costone roccioso di Parghelia, raggiungibile tramite scalinata e sentiero.",
+    info_utili: "Accesso a piedi con scalinata; verificare condizioni del mare e segnaletica locale.",
+    foto_url: "/segnalazioni.webp",
+    visibile: 1
+  },
+  {
+    id: 2,
+    titolo: "Corso Vittorio Emanuele III e Centro Storico",
+    categoria: "Luoghi storici",
+    latitudine: 38.6786,
+    longitudine: 15.9219,
+    descrizione: "Asse principale nato con la ricostruzione post-1905 e il piano del 1926, con pavimentazioni in granito e affacci sul borgo.",
+    info_utili: "Passeggiata centrale; area soggetta a tutele storico-paesaggistiche e ordinanze viarie.",
+    foto_url: "/scopri.webp",
+    visibile: 1
+  },
+  {
+    id: 3,
+    titolo: "Piazza Europa e Municipio",
+    categoria: "Servizi",
+    latitudine: 38.6793,
+    longitudine: 15.9225,
+    descrizione: "Spazio civico centrale di Parghelia dove ha sede il Comune.",
+    info_utili: "Piazza Europa 1, 89861 Parghelia (VV). Riferimento istituzionale e incontri pubblici.",
+    foto_url: "/sfondo.png",
+    visibile: 1
+  },
+  {
+    id: 4,
+    titolo: "Accesso al Mare Scittareu / Portosalvo",
+    categoria: "Accessi al mare",
+    latitudine: 38.6774,
+    longitudine: 15.9196,
+    descrizione: "Antico percorso murato che collega l'area del Santuario di Portosalvo verso il tratto costiero.",
+    info_utili: "Percorso storico pedonale/murato; verificare accessibilità e varchi sul posto.",
+    foto_url: "/segnalazioni.webp",
+    visibile: 1
+  },
+  {
+    id: 5,
+    titolo: "Area Sosta Centro / Via stazione",
+    categoria: "Parcheggi",
+    latitudine: 38.6789,
+    longitudine: 15.9204,
+    descrizione: "Punto di riferimento per la sosta veicolare in prossimità del centro urbano.",
+    info_utili: "Verificare segnaletica oraria, eventuali strisce blu e ordinanze stagionali.",
+    foto_url: "/sfondo.png",
+    visibile: 1
+  }
+];
+
+function sanitizzaFotoUrlLuogo(rawUrl) {
+  const val = String(rawUrl || "").trim();
+  if (!val) return "";
+  if (val.startsWith("/") && !val.startsWith("//")) return val.slice(0, 300);
+  try {
+    const parsed = new URL(val);
+    if (parsed.protocol === "https:") return parsed.toString().slice(0, 400);
+  } catch {
+    return "";
+  }
+  return "";
+}
+
+async function handleLuoghiGet(env) {
+  try {
+    if (!env.DB) {
+      return Response.json({ ok: true, luoghi: LUOGHI_INIZIALI });
+    }
+    const res = await env.DB.prepare(
+      "SELECT id, titolo, categoria, latitudine, longitudine, descrizione, info_utili, foto_url, visibile, creato_il FROM luoghi WHERE IFNULL(visibile, 1) = 1 ORDER BY id ASC"
+    ).all();
+    return Response.json({
+      ok: true,
+      luoghi: (res.results && res.results.length) ? res.results : LUOGHI_INIZIALI
+    });
+  } catch {
+    return Response.json({ ok: true, luoghi: LUOGHI_INIZIALI });
+  }
+}
+
 async function handleContenutiGet(env) {
   try {
     const notizie = await env.DB.prepare(
@@ -1475,6 +1559,18 @@ async function handleAdminGet(request, env) {
     "SELECT id, categoria, titolo, contenuto, foto_key, solo_privato, stato, esito_ai, creato_il FROM post WHERE solo_privato = 1 AND stato != 'scartato' ORDER BY creato_il DESC LIMIT 50"
   ).all();
 
+  let luoghi = LUOGHI_INIZIALI;
+  try {
+    const luoghiRes = await env.DB.prepare(
+      "SELECT id, titolo, categoria, latitudine, longitudine, descrizione, info_utili, foto_url, IFNULL(visibile, 1) AS visibile, creato_il FROM luoghi ORDER BY id ASC LIMIT 100"
+    ).all();
+    if (luoghiRes.results && luoghiRes.results.length) {
+      luoghi = luoghiRes.results;
+    }
+  } catch {
+    luoghi = LUOGHI_INIZIALI;
+  }
+
   return Response.json({
     ok: true,
     admin: sessione.username,
@@ -1483,7 +1579,8 @@ async function handleAdminGet(request, env) {
     postInAttesa: postInAttesa.results || [],
     postGestiti: postGestiti.results || [],
     commentiInAttesa: commentiInAttesa.results || [],
-    segnalazioniPrivate: segnalazioniPrivate.results || []
+    segnalazioniPrivate: segnalazioniPrivate.results || [],
+    luoghi
   });
 }
 
@@ -1573,6 +1670,50 @@ async function handleAdminPost(request, env) {
     return Response.json({ ok: true });
   }
 
+  if (azione === "nuovo_luogo" || azione === "modifica_luogo") {
+    const id = Number(body.id);
+    const titolo = String(body.titolo || "").trim().slice(0, 140);
+    const categoria = String(body.categoria || "Servizi").trim().slice(0, 60);
+    const lat = Number(body.latitudine);
+    const lng = Number(body.longitudine);
+    const descrizione = String(body.descrizione || "").trim().slice(0, 2000);
+    const infoUtili = String(body.info_utili || "").trim().slice(0, 1000);
+    const fotoUrl = sanitizzaFotoUrlLuogo(body.foto_url);
+    const visibile = body.visibile === false || Number(body.visibile) === 0 ? 0 : 1;
+
+    if (!titolo || !descrizione || !Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+      return Response.json({ ok: false, errore: "Dati luogo o coordinate non validi" }, { status: 400 });
+    }
+
+    if (azione === "nuovo_luogo") {
+      await env.DB.prepare(
+        "INSERT INTO luoghi (titolo, categoria, latitudine, longitudine, descrizione, info_utili, foto_url, visibile, creato_il) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+      ).bind(titolo, categoria, lat, lng, descrizione, infoUtili, fotoUrl, visibile, new Date().toISOString()).run();
+    } else {
+      if (!Number.isInteger(id) || id <= 0) {
+        return Response.json({ ok: false, errore: "ID luogo non valido" }, { status: 400 });
+      }
+      await env.DB.prepare(
+        "UPDATE luoghi SET titolo = ?, categoria = ?, latitudine = ?, longitudine = ?, descrizione = ?, info_utili = ?, foto_url = ?, visibile = ? WHERE id = ?"
+      ).bind(titolo, categoria, lat, lng, descrizione, infoUtili, fotoUrl, visibile, id).run();
+    }
+    return Response.json({ ok: true });
+  }
+
+  if (azione === "toggle_luogo") {
+    await env.DB.prepare("UPDATE luoghi SET visibile = ? WHERE id = ?")
+      .bind(body.visibile ? 1 : 0, Number(body.id))
+      .run();
+    return Response.json({ ok: true });
+  }
+
+  if (azione === "elimina_luogo") {
+    await env.DB.prepare("DELETE FROM luoghi WHERE id = ?")
+      .bind(Number(body.id))
+      .run();
+    return Response.json({ ok: true });
+  }
+
   return Response.json({ ok: false, errore: "Azione non valida" }, { status: 400 });
 }
 
@@ -1605,11 +1746,11 @@ function aggiungiHeaderSicurezza(response, pathname, requestUrl) {
     "Content-Security-Policy",
     [
       "default-src 'self'",
-      "script-src 'self' https://challenges.cloudflare.com https://connect.facebook.net",
-      "style-src 'self' 'unsafe-inline'",
-      "img-src 'self' data: blob: https://*.fbcdn.net https://*.facebook.com",
+      "script-src 'self' https://challenges.cloudflare.com https://connect.facebook.net https://unpkg.com",
+      "style-src 'self' 'unsafe-inline' https://unpkg.com",
+      "img-src 'self' data: blob: https://*.fbcdn.net https://*.facebook.com https://*.tile.openstreetmap.org https://unpkg.com",
       "frame-src 'self' https://challenges.cloudflare.com https://www.facebook.com https://web.facebook.com",
-      "connect-src 'self' https://challenges.cloudflare.com https://www.facebook.com https://connect.facebook.net",
+      "connect-src 'self' https://challenges.cloudflare.com https://www.facebook.com https://connect.facebook.net https://*.tile.openstreetmap.org",
       "object-src 'none'",
       "base-uri 'self'",
       "form-action 'self'"
@@ -1625,6 +1766,8 @@ export default {
 
     if (url.pathname === "/api/contenuti" && request.method === "GET") {
       response = await handleContenutiGet(env);
+    } else if (url.pathname === "/api/luoghi" && request.method === "GET") {
+      response = await handleLuoghiGet(env);
     } else if (url.pathname.startsWith("/api/foto/") && request.method === "GET") {
       response = await handleFotoGet(request, url, env);
     } else if (url.pathname === "/api/invia" && request.method === "POST") {
