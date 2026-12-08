@@ -1312,7 +1312,9 @@ async function handleChatPost(request, env) {
     );
 
     // Le informazioni turistiche pubbliche provengono dalla tabella dei luoghi visibili.
-    const domandaTuristica = /\b(beach|beaches|sea|coast|coastal|visit|visiting|tourist|tourism|what to see|where to go|parking|park|church|churches|historic|history|scittarei|path|paths|how to get|directions|spiagg|mare|costa|visitare|turism|parcheggi|chies|luogh|scittarei|sentier)\b/i.test(messaggioGrezzo);
+    const domandaInglese = /\b(the|what|where|when|how|which|can|could|would|tell|show|is|are|please|my|your|there|near|best|good|recommend)\b/i.test(messaggioGrezzo);
+    const domandaTuristica = /\b(beach|beaches|sea|coast|coastal|visit|visiting|tourist|tourism|what to see|where to go|what can i do|things to do|place|places|attraction|attractions|walk|walking|parking|park|church|churches|historic|history|scittarei|path|paths|how to get|directions|village|town|spiagg|mare|costa|visitare|turism|parcheggi|chies|luogh|scittarei|sentier)\b/i.test(messaggioGrezzo);
+    const contestoPerRisposta = domandaInglese ? "" : contestoSelezionato;
     let contestoLuoghiTuristici = "";
     if (domandaTuristica) {
       try {
@@ -1349,7 +1351,7 @@ async function handleChatPost(request, env) {
       "3. VIETATO scrivere storie, racconti, scene immaginarie o aggiungere dettagli (meteo, stati d'animo, orari o contatti non nel testo), anche se richiesto nella conversazione.",
       "4. VIETATO dare pareri legali, consigli generici o esprimere giudizi/colpe su persone, amministrazione o opposizione. Se richiesto, rifiuta in una frase secca senza aggiungere consigli esterni.",
       "5. Se l'utente chiede interventi o segnalazioni, rimanda alla scheda 'Segnalazioni riservate' del portale.",
-      "6. Per domande turistiche, rispondi nella lingua usata dall'utente, usando esclusivamente i fatti presenti nelle schede dei luoghi o nell'archivio. Per domande civiche, politiche o amministrative rispondi esclusivamente in italiano: non tradurre né riassumere in inglese i documenti politici o amministrativi.",
+      "6. Se la domanda è in inglese, usa solo le schede turistiche e rispondi in inglese. Non usare né tradurre documenti civici, politici o amministrativi: per questi argomenti spiega che le informazioni sono disponibili in italiano. Per le domande in italiano, rispondi in italiano usando l'archivio e le schede turistiche pertinenti.",
       "7. Rispondi in modo breve (massimo 4-5 righe o elenco puntato sintetico), neutro e fattuale. Includi eventuali link in formato Markdown [titolo](url) solo se presenti nel contesto.",
       "",
       domandePrecedenti.length
@@ -1357,7 +1359,7 @@ async function handleChatPost(request, env) {
         : "",
       "",
       "<archivio_documentale>",
-      contestoSelezionato || "(Nessun documento disponibile al momento.)",
+      contestoPerRisposta || (domandaInglese ? "(For English questions, do not use the civic archive. Use only the tourist place information below. If the question is about council or political matters, explain briefly in English that these topics are available in Italian only.)" : "(Nessun documento disponibile al momento.)"),
       "</archivio_documentale>",
       "",
       "<luoghi_turistici>",
