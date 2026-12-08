@@ -713,7 +713,15 @@ function escapeHtmlTelegram(testo) {
 async function inviaNotificaTelegram(env, { categoria, titolo, esitoAi, haFoto, originUrl }) {
   const token = String(env.TELEGRAM_BOT_TOKEN || "").trim();
   const chatId = String(env.TELEGRAM_CHAT_ID || "").trim();
-  if (!token || !chatId) return;
+
+  // Diagnostica: non registrare mai token o chat ID nei log.
+  if (!token || !chatId) {
+    console.error("[telegram] Notifica non inviata: configurazione incompleta.", {
+      tokenConfigurato: Boolean(token),
+      chatIdConfigurato: Boolean(chatId)
+    });
+    return;
+  }
 
   const bloccato = String(esitoAi || "").includes("[BLOCCATO AI]");
   const intestazione = bloccato
@@ -742,11 +750,26 @@ async function inviaNotificaTelegram(env, { categoria, titolo, esitoAi, haFoto, 
         disable_web_page_preview: true
       })
     });
-    if (!res.ok) {
-      console.error("[telegram] Errore invio notifica:", res.status);
+
+    let risultato = null;
+    try {
+      risultato = await res.json();
+    } catch (parseErr) {
+      console.error("[telegram] Risposta non leggibile da Telegram. HTTP:", res.status);
+      return;
     }
+
+    if (!res.ok || !risultato || risultato.ok !== true) {
+      console.error("[telegram] Invio rifiutato da Telegram:", {
+        httpStatus: res.status,
+        errore: risultato && risultato.description ? risultato.description : "Risposta Telegram non valida"
+      });
+      return;
+    }
+
+    console.info("[telegram] Notifica inviata correttamente.");
   } catch (err) {
-    console.error("[telegram] Eccezione invio:", err.message);
+    console.error("[telegram] Eccezione durante l'invio:", err && err.message ? err.message : "errore sconosciuto");
   }
 }
 
