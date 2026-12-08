@@ -221,10 +221,6 @@ function aggiornaNavigazione(nome) {
     btn.classList.toggle("active", btn.dataset.sezione === nome);
   });
 
-  document.querySelectorAll(".quick-tab-btn[data-sezione]").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.sezione === nome);
-  });
-
   document.querySelectorAll(".drawer-item[data-sezione]").forEach((item) => {
     item.classList.toggle("active", item.dataset.sezione === nome);
   });
@@ -406,7 +402,7 @@ document.getElementById("btn-torna-home")?.addEventListener("click", () => {
   mostraSezione("notizie");
 });
 
-document.querySelectorAll(".nav-pill-btn[data-sezione], .quick-tab-btn[data-sezione], .drawer-item[data-sezione]").forEach((btn) => {
+document.querySelectorAll(".nav-pill-btn[data-sezione], .drawer-item[data-sezione]").forEach((btn) => {
   btn.addEventListener("click", () => {
     const sez = btn.dataset.sezione;
     if (sez === "storia") {
@@ -518,3 +514,37 @@ document.getElementById("btn-invia-post")?.addEventListener("click", inviaPost);
 
   closeBtn?.addEventListener("click", () => {
     panel.hidden = true;
+    toggleBtn.setAttribute("aria-expanded", "false");
+  });
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const text = input.value.trim();
+    if (!text) return;
+
+    input.value = "";
+    appendMessage("user", text);
+    const loadingEl = appendMessage("bot", "Sto cercando nell'archivio...");
+
+    try {
+      const res = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: text, history })
+      });
+      const data = await res.json();
+      const reply = data?.reply || data?.errore || "Nessuna risposta disponibile.";
+
+      loadingEl.innerHTML = formatSafeText(reply);
+      aggiungiPulsanteSegnalazioni(loadingEl);
+      messagesBox.scrollTop = messagesBox.scrollHeight;
+
+      if (data?.ok && data?.reply) {
+        history.push({ role: "user", content: text }, { role: "assistant", content: reply });
+        if (history.length > 8) history.splice(0, history.length - 8);
+      }
+    } catch {
+      loadingEl.textContent = "Errore di connessione con il server.";
+    }
+  });
+})();
