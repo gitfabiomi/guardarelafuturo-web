@@ -47,7 +47,7 @@ const SCHEDE_SCOPRI = {
 
 function aggiornaNavigazione(nome) {
   const isHome = nome === "notizie";
-  const statoSfondo = (nome === "storia" || nome === "attivita") ? "scopri" : (nome === "mappa" ? "scopri" : nome);
+  const statoSfondo = (nome === "storia" || nome === "attivita" || nome === "scopri") ? "scopri" : nome;
   document.body.dataset.sezioneAttiva = statoSfondo;
 
   const btnHome = document.getElementById("btn-torna-home");
@@ -69,22 +69,40 @@ function aggiornaNavigazione(nome) {
 
   const mainEl = document.getElementById("main-container");
   if (mainEl) {
-    mainEl.classList.toggle("wide-main", nome === "storia" || nome === "attivita" || nome === "mappa");
+    mainEl.classList.toggle("wide-main", nome === "storia" || nome === "attivita" || nome === "scopri");
   }
+}
+
+function aggiornaMenuSinistroGruppo(gruppo, argomentoScelto) {
+  const gruppoAttivo = gruppo === "attivita" ? "attivita" : "storia";
+  const bottoni = Array.from(document.querySelectorAll(".scopri-nav-btn[data-gruppo]"));
+  let primoVisibile = null;
+
+  bottoni.forEach((btn) => {
+    const appartiene = btn.dataset.gruppo === gruppoAttivo;
+    btn.classList.toggle("hidden", !appartiene);
+    if (appartiene && !primoVisibile) {
+      primoVisibile = btn.dataset.argomento;
+    }
+  });
+
+  const targetArg = argomentoScelto || primoVisibile || "storia";
+  renderSchedaScopri(targetArg);
 }
 
 function mostraSezione(nome, argomentoIniziale) {
   const mostraStoriaAttivita = nome === "storia" || nome === "attivita";
   document.getElementById("sez-notizie")?.classList.toggle("hidden", nome !== "notizie");
   document.getElementById("sez-scopri")?.classList.toggle("hidden", !mostraStoriaAttivita);
-  document.getElementById("sez-mappa")?.classList.toggle("hidden", nome !== "mappa");
+  document.getElementById("sez-mappa")?.classList.toggle("hidden", nome !== "scopri");
   document.getElementById("sez-piazza")?.classList.toggle("hidden", nome !== "piazza");
 
   aggiornaNavigazione(nome);
 
   if (mostraStoriaAttivita) {
-    const argomento = argomentoIniziale || (nome === "attivita" ? "attivita" : "storia");
-    renderSchedaScopri(argomento);
+    const gruppo = nome === "attivita" ? "attivita" : "storia";
+    const defaultArg = argomentoIniziale || (gruppo === "attivita" ? "attivita" : "storia");
+    aggiornaMenuSinistroGruppo(gruppo, defaultArg);
   }
 }
 
