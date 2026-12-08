@@ -1,6 +1,6 @@
 function mostraSezione(nome, btn) {
   document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
-  btn.classList.add("active");
+  if (btn) btn.classList.add("active");
   document.getElementById("sez-notizie").classList.toggle("hidden", nome !== "notizie");
   document.getElementById("sez-piazza").classList.toggle("hidden", nome !== "piazza");
 }
@@ -17,6 +17,31 @@ function escapeHtml(str) {
   return String(str || "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
 }
 
+async function preparaFoto(file) {
+  try {
+    let bitmap;
+    try {
+      bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+    } catch {
+      bitmap = await createImageBitmap(file);
+    }
+    const MAX = 1600;
+    const scala = Math.min(1, MAX / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bitmap.width * scala));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scala));
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    if (bitmap.close) bitmap.close();
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
+    return blob ? new File([blob], "foto.jpg", { type: "image/jpeg" }) : null;
+  } catch {
+    return null;
+  }
+}
+
 async function inviaPost() {
   const token = document.querySelector('[name="cf-turnstile-response"]')?.value || "";
   const fileInput = document.getElementById("post-foto");
@@ -30,7 +55,12 @@ async function inviaPost() {
   formData.append("contenuto", document.getElementById("post-contenuto").value);
   formData.append("solo_privato", "true");
   if (file) {
-    formData.append("foto", file);
+    const fotoPulita = await preparaFoto(file);
+    if (!fotoPulita) {
+      alert("Non riesco a elaborare la foto. Prova con un'altra immagine o invia senza foto.");
+      return;
+    }
+    formData.append("foto", fotoPulita);
   }
 
   const res = await fetch("/api/invia", {
@@ -48,6 +78,12 @@ async function inviaPost() {
     alert(data.errore || "Errore durante l'invio.");
   }
 }
+
+document.querySelectorAll(".tab[data-sezione]").forEach((btn) => {
+  btn.addEventListener("click", () => mostraSezione(btn.dataset.sezione, btn));
+});
+
+document.getElementById("btn-invia-post")?.addEventListener("click", inviaPost);
 
 // ==========================================
 // WIDGET CHAT FLOTTANTE IN BASSO A DESTRA
