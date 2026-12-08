@@ -211,6 +211,14 @@ function aggiornaNavigazione(nome) {
   const btnHome = document.getElementById("btn-torna-home");
   if (btnHome) btnHome.classList.toggle("hidden", isHome);
 
+  const btnSegnalazioni = document.getElementById("btn-segnalazioni-top");
+  if (btnSegnalazioni) btnSegnalazioni.classList.toggle("hidden", !isHome);
+
+  const maintenanceFull = document.querySelector(".maintenance-full");
+  const maintenanceShort = document.querySelector(".maintenance-short");
+  if (maintenanceFull) maintenanceFull.classList.toggle("hidden", !isHome);
+  if (maintenanceShort) maintenanceShort.classList.toggle("hidden", isHome);
+
   const drawerHomeBtn = document.getElementById("drawer-home-btn");
   if (drawerHomeBtn) drawerHomeBtn.classList.toggle("hidden", isHome);
 
