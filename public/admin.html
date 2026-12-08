@@ -4,66 +4,52 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Segnalazioni Riservate & Moderazione – Parghelia Civica</title>
-  <style>
-    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    body { margin: 0; background: #f4f6f9; color: #1f2937; padding: 16px; }
-    main { max-width: 780px; margin: 0 auto; }
-    .card { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 14px; margin-bottom: 14px; }
-    input, select, textarea { width: 100%; padding: 9px; margin-bottom: 10px; border: 1px solid #d1d5db; border-radius: 8px; }
-    .btn { padding: 8px 12px; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; color: #fff; background: #1b2f5c; }
-    .btn-ok { background: #16a34a; }
-    .btn-no { background: #dc2626; }
-    .btn-warn { background: #d97706; }
-    .btn-sec { background: #4b5563; }
-    .ai-note { background: #fef9c3; border: 1px solid #fde047; padding: 8px 10px; border-radius: 6px; font-size: 0.85rem; margin-bottom: 10px; }
-    .ai-note-bloccato { background: #fee2e2; border: 1px solid #fca5a5; color: #991b1b; }
-    .meta-line { font-size: 0.8rem; color: #6b7280; margin-top: 4px; }
-    .topbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
-    .notizia-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-    .nascosta { opacity: 0.78; background: #f9fafb; }
-    .tag { display: inline-block; font-size: 0.75rem; font-weight: 600; padding: 2px 8px; border-radius: 99px; margin-left: 6px; }
-    .tag-vis { background: #dcfce7; color: #166534; }
-    .tag-nas { background: #e5e7eb; color: #374151; }
-    .tag-nuova { background: #dbeafe; color: #1e40af; }
-    .tag-ai { background: #fee2e2; color: #991b1b; }
-    .foto-anteprima { width: 100%; max-height: 300px; object-fit: contain; background: #f8fafc; border-radius: 8px; margin: 8px 0 6px; border: 1px solid #e5e7eb; }
-    .foto-link { display: inline-block; font-size: 0.82rem; color: #1b2f5c; font-weight: 600; margin-bottom: 8px; text-decoration: none; }
-    .foto-link:hover { text-decoration: underline; }
-    .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
-    .hidden { display: none; }
-  </style>
+  <link rel="stylesheet" href="/style.css" />
 </head>
-<body>
-  <main>
-    <h1>Dashboard Consiglieri – Segnalazioni Riservate</h1>
+<body class="admin-portal">
+  <header class="admin-header">
+    <div class="admin-header-inner">
+      <div class="admin-brand">
+        <img src="/logo.jpg" alt="Logo Guardare al Futuro" class="logo" />
+        <div>
+          <h1>Dashboard Consiglieri – Segnalazioni Riservate</h1>
+          <p>Guardare al Futuro Parghelia</p>
+        </div>
+      </div>
+      <a href="/" class="btn-area-riservata">Sito pubblico</a>
+    </div>
+  </header>
 
-    <div id="login-box" class="card">
-      <p><strong>Accesso Amministratori</strong> – Inserisci credenziali e codice Google Authenticator.</p>
+  <main class="admin-main">
+    <div id="login-box" class="card login-card">
+      <h2>Accesso Amministratori</h2>
+      <p class="meta">Inserisci credenziali e codice Google Authenticator.</p>
       <form id="local-login-form">
         <input type="text" id="login-user" placeholder="Nome utente" autocomplete="username" required />
         <input type="password" id="login-pass" placeholder="Password" autocomplete="current-password" required />
-        <input type="text" id="login-totp" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="Codice Google Authenticator (6 cifre)" autocomplete="one-time-code" required />
-        <button type="submit" class="btn" style="width:100%;">Accedi</button>
+        <input type="text" id="login-totp" class="totp-input" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="000000" autocomplete="one-time-code" required />
+        <button type="submit" class="btn">Accedi</button>
       </form>
-      <div id="login-errore" style="color:#dc2626; font-size:0.88rem; margin-top:8px;"></div>
-      <hr style="border:none; border-top:1px solid #e5e7eb; margin:16px 0;" />
-      <p style="font-size:0.88rem; color:#4b5563;">Super amministratore:</p>
-      <a href="/api/auth" class="btn btn-sec" style="display:inline-block; text-decoration:none;">Accedi con GitHub</a>
+      <div id="login-errore" class="ai-note ai-note-bloccato hidden"></div>
+      <div class="gdpr-note">
+        <strong>Super amministratore:</strong> accesso disponibile anche tramite account GitHub autorizzato.
+      </div>
+      <a href="/api/auth" class="btn btn-sec btn-inline">Accedi con GitHub</a>
     </div>
 
     <div id="admin-panel" class="hidden">
       <div class="topbar">
-        <p id="benvenuto" style="font-weight:600; margin:0;"></p>
-        <button type="button" id="btn-logout-admin" class="btn btn-sec">Esci</button>
+        <p id="benvenuto" class="meta-line" style="font-weight:600; margin:0;"></p>
+        <button type="button" id="btn-logout-admin" class="btn btn-sec btn-sm">Esci</button>
       </div>
 
-      <h2>Segnalazioni riservate da esaminare</h2>
+      <h2 class="admin-section-title">Segnalazioni riservate da esaminare</h2>
       <div id="coda-riservate-nuove"></div>
 
-      <h2>Segnalazioni riservate esaminate / archiviate</h2>
+      <h2 class="admin-section-title">Segnalazioni riservate esaminate / archiviate</h2>
       <div id="coda-riservate-archivio"></div>
 
-      <h2>Commenti in attesa di moderazione</h2>
+      <h2 class="admin-section-title">Commenti in attesa di moderazione</h2>
       <div id="coda-commenti-nuovi"></div>
 
       <div class="card" style="margin-top: 24px;">
@@ -75,13 +61,13 @@
         </select>
         <input type="text" id="not-titolo" placeholder="Titolo notizia" maxlength="150" />
         <textarea id="not-testo" rows="4" placeholder="Testo della notizia..." maxlength="5000"></textarea>
-        <label style="display:flex; align-items:center; gap:8px; margin-bottom:10px; font-size:0.9rem;">
-          <input type="checkbox" id="not-comm" checked style="width:auto; margin:0;" /> Abilita commenti dei cittadini
+        <label class="checkbox-label">
+          <input type="checkbox" id="not-comm" checked /> Abilita commenti dei cittadini
         </label>
         <button type="button" id="btn-pubblica-notizia" class="btn">Pubblica Notizia</button>
       </div>
 
-      <h2>Gestione Notizie</h2>
+      <h2 class="admin-section-title">Gestione Notizie</h2>
       <div id="lista-notizie-admin"></div>
     </div>
   </main>
