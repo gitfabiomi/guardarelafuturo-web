@@ -24,3 +24,12 @@ bucket_name = "guardarelafuturo-foto"
 # Pulizia giornaliera dei record archiviati/scartati oltre 90 giorni.
 [triggers]
 crons = ["0 3 * * *"]
+
+# Abilita Workers Logs per la diagnostica temporanea del login.
+[observability]
+enabled = true
+head_sampling_rate = 1
+
+[observability.logs]
+enabled = true
+invocation_logs = true
