@@ -55,6 +55,9 @@ function aggiornaNavigazione(nome) {
   const drawerHomeBtn = document.getElementById("drawer-home-btn");
   if (drawerHomeBtn) drawerHomeBtn.classList.toggle("hidden", isHome);
 
+  const btnAreaTop = document.getElementById("btn-area-riservata-top");
+  if (btnAreaTop) btnAreaTop.classList.toggle("hidden", !isHome);
+
   document.querySelectorAll(".nav-pill-btn[data-sezione]").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.sezione === nome);
   });
