@@ -1,8 +1,102 @@
-function mostraSezione(nome, btn) {
-  document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
-  if (btn) btn.classList.add("active");
-  document.getElementById("sez-notizie").classList.toggle("hidden", nome !== "notizie");
-  document.getElementById("sez-piazza").classList.toggle("hidden", nome !== "piazza");
+const SCHEDE_SCOPRI = {
+  storia: {
+    badge: "Storia e memoria",
+    titolo: "Parghelia Vecchia, terremoto del 1905 e ricostruzione (1905–1926)",
+    descrizione: "Dal borgo storico e dalle tradizioni marinare alla rinascita urbanistica del Novecento sull'asse di Corso Vittorio Emanuele III e sul piano regolatore del 1926 legato all'ingegnere Alberto Bedarida.",
+    punti: [
+      "Tracce dell'antico insediamento e memoria della ricostruzione post-sisma del 1905.",
+      "Impianto viario, cordoli e scalinate in pietra granitica locale.",
+      "Approfondimento disponibile tramite l'Assistente AI sull'archivio caricato."
+    ],
+    domandaChat: "Raccontami la storia di Parghelia, il terremoto del 1905 e la ricostruzione del 1926"
+  },
+  territorio: {
+    badge: "Territorio e costa",
+    titolo: "Luoghi, Scittarei, litorale e tutela del paesaggio",
+    descrizione: "Un territorio tra collina e Costa degli Dei, caratterizzato da antichi percorsi murati verso il mare (gli scittarei), spiagge e temi ambientali seguiti nel dibattito locale.",
+    punti: [
+      "Antichi sentieri murati di collegamento tra abitato, campagne e litorale.",
+      "Tutela della costa, qualità delle acque, rete idrica e fognaria.",
+      "Prescrizioni e tutele paesaggistiche e storico-architettoniche sul centro storico."
+    ],
+    domandaChat: "Quali informazioni ci sono nell'archivio sugli scittarei, il litorale e l'ambiente a Parghelia?"
+  },
+  attivita: {
+    badge: "Attività consiliare",
+    titolo: "Interrogazioni, bilancio, opere pubbliche e iniziative del gruppo",
+    descrizione: "Sintesi dei temi trattati dal gruppo consiliare Guardare al Futuro in Consiglio Comunale e negli incontri pubblici con i cittadini.",
+    punti: [
+      "Bilanci, variazioni, investimenti, opere pubbliche e finanziamenti.",
+      "Interrogazioni, richieste di accesso agli atti e confronti in aula.",
+      "Iniziative pubbliche di informazione e partecipazione civica."
+    ],
+    domandaChat: "Riassumi le principali attività e interrogazioni del gruppo Guardare al Futuro"
+  },
+  regole: {
+    badge: "Istituzioni locali",
+    titolo: "Statuto Comunale e Regolamento del Consiglio Comunale",
+    descrizione: "Riferimenti essenziali sull'assetto istituzionale del Comune di Parghelia, sul funzionamento del Consiglio e sulle prerogative dei consiglieri.",
+    punti: [
+      "Composizione e competenze di Consiglio Comunale, Giunta e Sindaco.",
+      "Termini di convocazione, numero legale e modalità di voto in Consiglio.",
+      "Diritto di interrogazione e accesso agli atti amministrativi."
+    ],
+    domandaChat: "Quali sono le regole principali su Consiglio Comunale e accesso agli atti a Parghelia?"
+  }
+};
+
+function aggiornaNavigazione(nome) {
+  const isHome = nome === "notizie";
+  document.body.dataset.sezioneAttiva = nome;
+
+  const btnHome = document.getElementById("btn-torna-home");
+  if (btnHome) btnHome.classList.toggle("hidden", isHome);
+
+  const drawerHomeBtn = document.getElementById("drawer-home-btn");
+  if (drawerHomeBtn) drawerHomeBtn.classList.toggle("hidden", isHome);
+
+  document.querySelectorAll(".nav-pill-btn[data-sezione]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.sezione === nome);
+  });
+
+  document.querySelectorAll(".drawer-item[data-sezione]").forEach((item) => {
+    item.classList.toggle("active", item.dataset.sezione === nome);
+  });
+
+  const mainEl = document.getElementById("main-container");
+  if (mainEl) {
+    mainEl.classList.toggle("wide-main", nome === "scopri");
+  }
+}
+
+function mostraSezione(nome) {
+  document.getElementById("sez-notizie")?.classList.toggle("hidden", nome !== "notizie");
+  document.getElementById("sez-scopri")?.classList.toggle("hidden", nome !== "scopri");
+  document.getElementById("sez-piazza")?.classList.toggle("hidden", nome !== "piazza");
+  aggiornaNavigazione(nome);
+  if (nome === "scopri") {
+    const attivo = document.querySelector(".scopri-nav-btn.active")?.dataset.argomento || "storia";
+    renderSchedaScopri(attivo);
+  }
+}
+
+function chiudiMenuLaterale() {
+  const drawer = document.getElementById("gaf-side-drawer");
+  const backdrop = document.getElementById("gaf-drawer-backdrop");
+  const openBtn = document.getElementById("btn-apri-menu");
+  if (drawer) drawer.hidden = true;
+  if (backdrop) backdrop.classList.add("hidden");
+  if (openBtn) openBtn.setAttribute("aria-expanded", "false");
+}
+
+function apriMenuLaterale() {
+  const drawer = document.getElementById("gaf-side-drawer");
+  const backdrop = document.getElementById("gaf-drawer-backdrop");
+  const openBtn = document.getElementById("btn-apri-menu");
+  if (!drawer) return;
+  drawer.hidden = false;
+  if (backdrop) backdrop.classList.remove("hidden");
+  if (openBtn) openBtn.setAttribute("aria-expanded", "true");
 }
 
 function mostraEsito(testo) {
@@ -15,6 +109,45 @@ function mostraEsito(testo) {
 
 function escapeHtml(str) {
   return String(str || "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+}
+
+function renderSchedaScopri(chiave) {
+  const box = document.getElementById("scopri-scheda");
+  if (!box) return;
+  const scheda = SCHEDE_SCOPRI[chiave] || SCHEDE_SCOPRI.storia;
+
+  document.querySelectorAll(".scopri-nav-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.argomento === chiave);
+  });
+
+  const itemsHtml = scheda.punti.map(p => `<li>${escapeHtml(p)}</li>`).join("");
+  box.innerHTML = `
+    <span class="scopri-badge">${escapeHtml(scheda.badge)}</span>
+    <h2>${escapeHtml(scheda.titolo)}</h2>
+    <p class="meta">${escapeHtml(scheda.descrizione)}</p>
+    <ul class="scopri-list">${itemsHtml}</ul>
+    <div class="scopri-actions">
+      <button type="button" id="btn-chiedi-archivio" class="btn btn-inline">Chiedi all'Assistente AI</button>
+      <button type="button" id="btn-vai-segnalazione" class="btn btn-inline" data-go-piazza="1">Invia segnalazione riservata</button>
+    </div>
+  `;
+
+  document.getElementById("btn-chiedi-archivio")?.addEventListener("click", () => {
+    const toggleBtn = document.getElementById("gaf-chat-toggle");
+    const panel = document.getElementById("gaf-chat-panel");
+    const input = document.getElementById("gaf-chat-input");
+    if (panel && toggleBtn && input) {
+      panel.hidden = false;
+      toggleBtn.setAttribute("aria-expanded", "true");
+      input.value = scheda.domandaChat;
+      input.focus();
+    }
+  });
+
+  document.getElementById("btn-vai-segnalazione")?.addEventListener("click", () => {
+    mostraSezione("piazza");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
 }
 
 async function preparaFoto(file) {
@@ -79,8 +212,31 @@ async function inviaPost() {
   }
 }
 
-document.querySelectorAll(".tab[data-sezione]").forEach((btn) => {
-  btn.addEventListener("click", () => mostraSezione(btn.dataset.sezione, btn));
+document.getElementById("btn-torna-home")?.addEventListener("click", () => {
+  mostraSezione("notizie");
+});
+
+document.querySelectorAll(".nav-pill-btn[data-sezione], .drawer-item[data-sezione]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    mostraSezione(btn.dataset.sezione);
+    chiudiMenuLaterale();
+  });
+});
+
+document.getElementById("btn-apri-menu")?.addEventListener("click", () => {
+  const drawer = document.getElementById("gaf-side-drawer");
+  if (drawer && !drawer.hidden) {
+    chiudiMenuLaterale();
+  } else {
+    apriMenuLaterale();
+  }
+});
+
+document.getElementById("btn-chiudi-menu")?.addEventListener("click", chiudiMenuLaterale);
+document.getElementById("gaf-drawer-backdrop")?.addEventListener("click", chiudiMenuLaterale);
+
+document.querySelectorAll(".scopri-nav-btn[data-argomento]").forEach((btn) => {
+  btn.addEventListener("click", () => renderSchedaScopri(btn.dataset.argomento));
 });
 
 document.getElementById("btn-invia-post")?.addEventListener("click", inviaPost);
@@ -91,6 +247,7 @@ document.getElementById("btn-invia-post")?.addEventListener("click", inviaPost);
 (() => {
   const toggleBtn = document.getElementById("gaf-chat-toggle");
   const closeBtn = document.getElementById("gaf-chat-close");
+  const drawerChatBtn = document.getElementById("drawer-chat-btn");
   const panel = document.getElementById("gaf-chat-panel");
   const form = document.getElementById("gaf-chat-form");
   const input = document.getElementById("gaf-chat-input");
@@ -116,8 +273,7 @@ document.getElementById("btn-invia-post")?.addEventListener("click", inviaPost);
     btnJump.style.cssText =
       "display:block; margin-top:8px; background:#1b2f5c; color:#fff; border:none; border-radius:6px; padding:6px 10px; font-size:0.78rem; font-weight:600; cursor:pointer;";
     btnJump.addEventListener("click", () => {
-      const tabSegn = document.querySelectorAll(".tab")[1];
-      if (tabSegn) mostraSezione("piazza", tabSegn);
+      mostraSezione("piazza");
       panel.hidden = true;
       toggleBtn.setAttribute("aria-expanded", "false");
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -146,6 +302,13 @@ document.getElementById("btn-invia-post")?.addEventListener("click", inviaPost);
     panel.hidden = isOpen;
     toggleBtn.setAttribute("aria-expanded", String(!isOpen));
     if (!isOpen) input.focus();
+  });
+
+  drawerChatBtn?.addEventListener("click", () => {
+    chiudiMenuLaterale();
+    panel.hidden = false;
+    toggleBtn.setAttribute("aria-expanded", "true");
+    input.focus();
   });
 
   closeBtn?.addEventListener("click", () => {
