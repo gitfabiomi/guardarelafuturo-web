@@ -1,3 +1,5 @@
+let luoghiAdminCache = [];
+
 function esc(str) {
   return String(str ?? "")
     .replace(/&/g, "&amp;")
@@ -45,6 +47,7 @@ async function loginLocale(e) {
   e.preventDefault();
   const errBox = document.getElementById("login-errore");
   errBox.textContent = "";
+  errBox.classList.add("hidden");
   const username = document.getElementById("login-user").value.trim();
   const password = document.getElementById("login-pass").value;
   const totp = document.getElementById("login-totp").value.trim();
@@ -57,6 +60,7 @@ async function loginLocale(e) {
   const data = await res.json();
   if (!res.ok || !data.ok) {
     errBox.textContent = data.errore || "Accesso non riuscito.";
+    errBox.classList.remove("hidden");
     return;
   }
   document.getElementById("login-totp").value = "";
@@ -69,7 +73,9 @@ async function logoutAdmin() {
   document.getElementById("login-box").classList.remove("hidden");
   document.getElementById("login-pass").value = "";
   document.getElementById("login-totp").value = "";
-  document.getElementById("login-errore").textContent = "";
+  const errBox = document.getElementById("login-errore");
+  errBox.textContent = "";
+  errBox.classList.add("hidden");
 }
 
 async function caricaAdmin() {
@@ -178,6 +184,127 @@ async function caricaAdmin() {
         `;
       }).join("")
     : '<div class="card">Nessuna notizia presente.</div>';
+
+  luoghiAdminCache = Array.isArray(data.luoghi) ? data.luoghi : [];
+  renderLuoghiAdmin(luoghiAdminCache);
+}
+
+function renderLuoghiAdmin(luoghi) {
+  const container = document.getElementById("lista-luoghi-admin");
+  if (!container) return;
+
+  if (!luoghi.length) {
+    container.innerHTML = '<div class="card">Nessun luogo inserito per la mappa.</div>';
+    return;
+  }
+
+  container.innerHTML = luoghi.map(l => {
+    const id = Number(l.id);
+    const vis = Number(l.visibile) === 1;
+    const lat = Number(l.latitudine);
+    const lng = Number(l.longitudine);
+    const coords = Number.isFinite(lat) && Number.isFinite(lng) ? `${lat.toFixed(5)}, ${lng.toFixed(5)}` : "Coordinate non valide";
+    return `
+      <div class="card ${vis ? "" : "nascosta"}">
+        <div class="notizia-row">
+          <div>
+            <strong>[${esc(l.categoria || "Luogo")}] ${esc(l.titolo)}</strong>
+            <span class="tag ${vis ? "tag-vis" : "tag-nas"}">${vis ? "Visibile" : "Nascosto"}</span>
+            <div class="meta-line">Coordinate: ${esc(coords)} · ID #${id}</div>
+          </div>
+        </div>
+        <p style="white-space:pre-line; margin:8px 0 6px; font-size:0.9rem;">${esc(l.descrizione)}</p>
+        ${l.info_utili ? `<div class="meta-line"><strong>Info utili:</strong> ${esc(l.info_utili)}</div>` : ""}
+        ${l.foto_url ? `<div class="meta-line"><strong>Foto:</strong> ${esc(l.foto_url)}</div>` : ""}
+        <div class="actions">
+          <button type="button" class="btn btn-sm" data-action="modifica-luogo" data-id="${id}">Modifica</button>
+          <button type="button" class="btn btn-sm ${vis ? "btn-warn" : "btn-ok"}" data-action="toggle-luogo" data-id="${id}" data-visibile="${vis ? 0 : 1}">
+            ${vis ? "Nascondi" : "Mostra sulla mappa"}
+          </button>
+          <button type="button" class="btn btn-sm btn-no" data-action="elimina-luogo" data-id="${id}">Elimina</button>
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+function pulisciFormLuogo() {
+  document.getElementById("luogo-id").value = "";
+  document.getElementById("luogo-cat").value = "Spiagge";
+  document.getElementById("luogo-titolo").value = "";
+  document.getElementById("luogo-lat").value = "";
+  document.getElementById("luogo-lng").value = "";
+  document.getElementById("luogo-foto").value = "";
+  document.getElementById("luogo-info").value = "";
+  document.getElementById("luogo-desc").value = "";
+  document.getElementById("luogo-vis").checked = true;
+}
+
+function popolaFormLuogo(id) {
+  const luogo = luoghiAdminCache.find(l => Number(l.id) === Number(id));
+  if (!luogo) return;
+  document.getElementById("luogo-id").value = String(luogo.id);
+  document.getElementById("luogo-cat").value = luogo.categoria || "Servizi";
+  document.getElementById("luogo-titolo").value = luogo.titolo || "";
+  document.getElementById("luogo-lat").value = luogo.latitudine ?? "";
+  document.getElementById("luogo-lng").value = luogo.longitudine ?? "";
+  document.getElementById("luogo-foto").value = luogo.foto_url || "";
+  document.getElementById("luogo-info").value = luogo.info_utili || "";
+  document.getElementById("luogo-desc").value = luogo.descrizione || "";
+  document.getElementById("luogo-vis").checked = Number(luogo.visibile) !== 0;
+  document.getElementById("luogo-titolo").scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+async function salvaLuogo() {
+  const idVal = document.getElementById("luogo-id").value.trim();
+  const payload = {
+    azione: idVal ? "modifica_luogo" : "nuovo_luogo",
+    id: idVal ? Number(idVal) : undefined,
+    categoria: document.getElementById("luogo-cat").value,
+    titolo: document.getElementById("luogo-titolo").value.trim(),
+    latitudine: Number(String(document.getElementById("luogo-lat").value).replace(",", ".")),
+    longitudine: Number(String(document.getElementById("luogo-lng").value).replace(",", ".")),
+    foto_url: document.getElementById("luogo-foto").value.trim(),
+    info_utili: document.getElementById("luogo-info").value.trim(),
+    descrizione: document.getElementById("luogo-desc").value.trim(),
+    visibile: document.getElementById("luogo-vis").checked
+  };
+
+  const res = await fetch("/api/admin", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+  const data = await res.json();
+  if (data.ok) {
+    alert(idVal ? "Luogo aggiornato!" : "Luogo aggiunto alla mappa!");
+    pulisciFormLuogo();
+    caricaAdmin();
+  } else {
+    alert(data.errore || "Errore salvataggio luogo.");
+  }
+}
+
+async function toggleLuogo(id, visibile) {
+  const res = await fetch("/api/admin", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ azione: "toggle_luogo", id, visibile })
+  });
+  if ((await res.json()).ok) caricaAdmin();
+}
+
+async function eliminaLuogo(id) {
+  if (!confirm("Vuoi eliminare questo luogo dalla mappa?")) return;
+  const res = await fetch("/api/admin", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ azione: "elimina_luogo", id })
+  });
+  if ((await res.json()).ok) {
+    if (document.getElementById("luogo-id").value === String(id)) pulisciFormLuogo();
+    caricaAdmin();
+  }
 }
 
 async function salvaStatoRiservata(id, stato) {
@@ -254,6 +381,8 @@ async function eliminaPost(id) {
 document.getElementById("local-login-form")?.addEventListener("submit", loginLocale);
 document.getElementById("btn-logout-admin")?.addEventListener("click", logoutAdmin);
 document.getElementById("btn-pubblica-notizia")?.addEventListener("click", pubblicaNotizia);
+document.getElementById("btn-salva-luogo")?.addEventListener("click", salvaLuogo);
+document.getElementById("btn-reset-luogo")?.addEventListener("click", pulisciFormLuogo);
 
 document.getElementById("admin-panel")?.addEventListener("click", (e) => {
   const btn = e.target.closest("button[data-action]");
@@ -265,6 +394,9 @@ document.getElementById("admin-panel")?.addEventListener("click", (e) => {
   else if (action === "stato-post") cambiaStatoPost(id, btn.dataset.stato);
   else if (action === "modera-commento") moderaCommento(id, btn.dataset.stato);
   else if (action === "toggle-notizia") toggleNotizia(id, Number(btn.dataset.visibile));
+  else if (action === "modifica-luogo") popolaFormLuogo(id);
+  else if (action === "toggle-luogo") toggleLuogo(id, Number(btn.dataset.visibile));
+  else if (action === "elimina-luogo") eliminaLuogo(id);
 });
 
 caricaAdmin();
