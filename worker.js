@@ -404,6 +404,56 @@ function verificaStessaOrigine(request) {
 }
 
 // ==========================================
+// 1B. NOTIFICA TELEGRAM PER SEGNALAZIONI RISERVATE
+// ==========================================
+function escapeHtmlTelegram(testo) {
+  return String(testo || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+async function inviaNotificaTelegram(env, { categoria, titolo, esitoAi, haFoto, originUrl }) {
+  const token = String(env.TELEGRAM_BOT_TOKEN || "").trim();
+  const chatId = String(env.TELEGRAM_CHAT_ID || "").trim();
+  if (!token || !chatId) return;
+
+  const bloccato = String(esitoAi || "").includes("[BLOCCATO AI]");
+  const intestazione = bloccato
+    ? "⚠️ <b>Segnalazione riservata (bloccata da filtro AI)</b>"
+    : "📩 <b>Nuova segnalazione riservata – Parghelia</b>";
+
+  const righe = [
+    intestazione,
+    "",
+    `<b>Categoria:</b> ${escapeHtmlTelegram(categoria || "Segnalazione generica")}`,
+    `<b>Titolo:</b> ${escapeHtmlTelegram(titolo)}`,
+    `<b>Allegato foto:</b> ${haFoto ? "Sì (visibile in dashboard)" : "No"}`,
+    `<b>Esito AI:</b> ${escapeHtmlTelegram(String(esitoAi || "").slice(0, 180))}`,
+    "",
+    `👉 <a href="${escapeHtmlTelegram(originUrl)}/admin.html">Apri Dashboard Consiglieri</a>`
+  ];
+
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chat_id: chatId,
+        text: righe.join("\n"),
+        parse_mode: "HTML",
+        disable_web_page_preview: true
+      })
+    });
+    if (!res.ok) {
+      console.error("[telegram] Errore invio notifica:", res.status);
+    }
+  } catch (err) {
+    console.error("[telegram] Eccezione invio:", err.message);
+  }
+}
+
+// ==========================================
 // 2. API PUBBLICA: GET /api/contenuti & API RISERVATA: GET /api/foto/:key
 // ==========================================
 async function handleContenutiGet(env) {
@@ -504,7 +554,7 @@ async function verificaTargetCommento(env, targetTipo, targetIdRaw) {
   return { ok: true, tipo, id };
 }
 
-async function handleInviaPost(request, env) {
+async function handleInviaPost(request, env, ctx) {
   try {
     const consentito = await verificaRateLimitInvio(request, env);
     if (!consentito) {
@@ -695,11 +745,12 @@ Rispondi SOLO con un JSON valido con queste 5 chiavi:
         });
       }
 
+      const catFinale = categoria || "Segnalazione generica";
       await env.DB.prepare(
         "INSERT INTO post (categoria, titolo, contenuto, foto_key, solo_privato, stato, esito_ai, creato_il) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
       )
         .bind(
-          categoria || "Segnalazione generica",
+          catFinale,
           titoloFinale,
           testoFinale,
           fotoKey,
@@ -709,6 +760,20 @@ Rispondi SOLO con un JSON valido con queste 5 chiavi:
           adesso
         )
         .run();
+
+      const originUrl = new URL(request.url).origin;
+      const notificaPromise = inviaNotificaTelegram(env, {
+        categoria: catFinale,
+        titolo: titoloFinale,
+        esitoAi,
+        haFoto: Boolean(fotoKey),
+        originUrl
+      });
+      if (ctx && typeof ctx.waitUntil === "function") {
+        ctx.waitUntil(notificaPromise);
+      } else {
+        await notificaPromise;
+      }
 
       return Response.json({
         ok: true,
@@ -1191,7 +1256,7 @@ function aggiungiHeaderSicurezza(response) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     let response;
 
@@ -1200,7 +1265,7 @@ export default {
     } else if (url.pathname.startsWith("/api/foto/") && request.method === "GET") {
       response = await handleFotoGet(request, url, env);
     } else if (url.pathname === "/api/invia" && request.method === "POST") {
-      response = await handleInviaPost(request, env);
+      response = await handleInviaPost(request, env, ctx);
     } else if (url.pathname === "/api/chat" && request.method === "POST") {
       response = await handleChatPost(request, env);
     } else if (url.pathname === "/api/login" && request.method === "POST") {
