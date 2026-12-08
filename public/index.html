@@ -20,24 +20,28 @@
           </div>
         </div>
         <div class="header-actions">
-          <a href="/admin.html" id="btn-area-riservata-top" class="btn-area-riservata">Area riservata</a>
+          <div class="language-switch" role="group" aria-label="Language">
+            <button type="button" class="language-btn active" data-language="it" aria-pressed="true">IT</button>
+            <button type="button" class="language-btn" data-language="en" aria-pressed="false">EN</button>
+          </div>
+          <a href="/admin.html" id="btn-area-riservata-top" class="btn-area-riservata" data-i18n="reserved">Area riservata</a>
         </div>
       </div>
     </header>
 
-    <div class="maintenance-banner">
+    <div class="maintenance-banner" data-i18n="maintenance">
       ⚠️ <strong>Sito in manutenzione:</strong> il portale è in fase di allestimento e non è ancora disponibile in tutte le sue funzionalità.
     </div>
 
     <div class="nav-strip">
       <div class="nav-strip-inner">
         <div class="nav-left">
-          <button type="button" id="btn-torna-home" class="nav-pill-btn hidden">← Home</button>
-          <button type="button" class="nav-pill-btn" data-sezione="piazza">Segnalazioni riservate</button>
+          <button type="button" id="btn-torna-home" class="nav-pill-btn hidden" data-i18n="home">← Home</button>
+          <button type="button" class="nav-pill-btn" data-sezione="piazza" data-i18n="privateReports">Segnalazioni riservate</button>
         </div>
         <button type="button" id="btn-apri-menu" class="nav-menu-btn" aria-expanded="false" aria-controls="gaf-side-drawer">
           <span>☰</span>
-          <span>Menu</span>
+          <span data-i18n="menu">Menu</span>
         </button>
       </div>
     </div>
@@ -47,16 +51,16 @@
   <div id="gaf-drawer-backdrop" class="side-drawer-backdrop hidden"></div>
   <aside id="gaf-side-drawer" class="side-drawer" aria-label="Menu di navigazione" hidden>
     <div class="side-drawer-head">
-      <span>Sezioni del portale</span>
+      <span data-i18n="portalSections">Sezioni del portale</span>
       <button type="button" id="btn-chiudi-menu" class="side-drawer-close" aria-label="Chiudi menu">✕</button>
     </div>
     <nav class="side-drawer-list">
-      <button type="button" id="drawer-home-btn" class="drawer-item hidden" data-sezione="notizie">← Home (Timeline)</button>
-      <button type="button" class="drawer-item" data-sezione="storia">Storia</button>
-      <button type="button" class="drawer-item" data-sezione="attivita">Attività consiliare</button>
-      <button type="button" class="drawer-item" data-sezione="scopri">Scopri Parghelia</button>
-      <button type="button" class="drawer-item" data-sezione="piazza">Segnalazioni riservate</button>
-      <button type="button" id="drawer-chat-btn" class="drawer-item">Assistente AI</button>
+      <button type="button" id="drawer-home-btn" class="drawer-item hidden" data-sezione="notizie" data-i18n="homeTimeline">← Home (Timeline)</button>
+      <button type="button" class="drawer-item" data-sezione="storia" data-i18n="history">Storia</button>
+      <button type="button" class="drawer-item" data-sezione="attivita" data-i18n="councilActivity">Attività consiliare</button>
+      <button type="button" class="drawer-item" data-sezione="scopri" data-i18n="discover">Scopri Parghelia</button>
+      <button type="button" class="drawer-item" data-sezione="piazza" data-i18n="privateReports">Segnalazioni riservate</button>
+      <button type="button" id="drawer-chat-btn" class="drawer-item" data-i18n="aiAssistant">Assistente AI</button>
     </nav>
   </aside>
 
@@ -65,7 +69,16 @@
 
     <!-- SEZIONE 1: HOME / NOTIZIE -->
     <section id="sez-notizie">
-      <div class="card gruppo-box">
+      <div id="home-tourism-intro" class="card home-tourism-intro hidden">
+        <span class="scopri-badge" data-i18n="welcomeBadge">Costa degli Dei · Calabria</span>
+        <h2 data-i18n="welcomeTitle">Discover Parghelia</h2>
+        <p data-i18n="welcomeText">Explore the village, its history, beaches and coastal paths. Use the map to find places of interest and plan your visit.</p>
+        <div class="scopri-actions">
+          <button type="button" id="home-open-map" class="btn btn-inline" data-i18n="exploreMap">Explore the map</button>
+          <button type="button" id="home-open-history" class="btn btn-inline" data-i18n="villageHistory">Village history</button>
+        </div>
+      </div>
+      <div class="card gruppo-box" id="home-facebook-feed">
         <div class="fb-wrap">
           <iframe
             src="https://www.facebook.com/plugins/page.php?href=https%3A%2F%2Fwww.facebook.com%2Fguardarealfuturo2023%2F&tabs=timeline&width=360&height=720&small_header=true&adapt_container_width=true&hide_cover=true&show_facepile=false"
@@ -82,8 +95,8 @@
     <section id="sez-scopri" class="hidden">
       <div class="scopri-layout">
         <nav class="scopri-sidebar" aria-label="Argomenti">
-          <button type="button" class="scopri-nav-btn active" data-gruppo="storia" data-argomento="storia">Storia e 1905–1926</button>
-          <button type="button" class="scopri-nav-btn" data-gruppo="storia" data-argomento="territorio">Territorio e Scittarei</button>
+          <button type="button" class="scopri-nav-btn active" data-gruppo="storia" data-argomento="storia" data-i18n="history1905">Storia e 1905–1926</button>
+          <button type="button" class="scopri-nav-btn" data-gruppo="storia" data-argomento="territorio" data-i18n="coastPaths">Territorio e Scittarei</button>
           <button type="button" class="scopri-nav-btn hidden" data-gruppo="attivita" data-argomento="attivita">Attività consiliare</button>
           <button type="button" class="scopri-nav-btn hidden" data-gruppo="attivita" data-argomento="regole">Statuto e Regolamenti</button>
         </nav>
@@ -95,17 +108,17 @@
     <!-- SEZIONE 3: SCOPRI PARGHELIA (MAPPA INTERATTIVA) -->
     <section id="sez-mappa" class="hidden">
       <div class="card mappa-card">
-        <span class="scopri-badge">Mappa interattiva · OpenStreetMap</span>
-        <h2>Scopri Parghelia</h2>
-        <p class="meta">Tocca un filtro o un segnaposto sulla mappa per aprire la scheda del luogo e avviare le indicazioni su Google Maps.</p>
+        <span class="scopri-badge" data-i18n="mapBadge">Mappa interattiva · OpenStreetMap</span>
+        <h2 data-i18n="discover">Scopri Parghelia</h2>
+        <p class="meta" data-i18n="mapHelp">Tocca un filtro o un segnaposto sulla mappa per aprire la scheda del luogo e avviare le indicazioni su Google Maps.</p>
 
         <div id="mappa-filtri" class="mappa-filtri" role="group" aria-label="Filtra luoghi per categoria">
-          <button type="button" class="filtro-btn active" data-categoria="Tutti">Tutti</button>
-          <button type="button" class="filtro-btn" data-categoria="Spiagge">Spiagge</button>
-          <button type="button" class="filtro-btn" data-categoria="Luoghi storici">Luoghi storici</button>
-          <button type="button" class="filtro-btn" data-categoria="Parcheggi">Parcheggi</button>
-          <button type="button" class="filtro-btn" data-categoria="Servizi">Servizi</button>
-          <button type="button" class="filtro-btn" data-categoria="Accessi al mare">Accessi al mare</button>
+          <button type="button" class="filtro-btn active" data-categoria="Tutti" data-i18n="all">Tutti</button>
+          <button type="button" class="filtro-btn" data-categoria="Spiagge" data-i18n="beaches">Spiagge</button>
+          <button type="button" class="filtro-btn" data-categoria="Luoghi storici" data-i18n="historicPlaces">Luoghi storici</button>
+          <button type="button" class="filtro-btn" data-categoria="Parcheggi" data-i18n="parking">Parcheggi</button>
+          <button type="button" class="filtro-btn" data-categoria="Servizi" data-i18n="services">Servizi</button>
+          <button type="button" class="filtro-btn" data-categoria="Accessi al mare" data-i18n="seaAccess">Accessi al mare</button>
         </div>
 
         <div id="gaf-mappa-box" class="gaf-mappa-box" aria-label="Mappa interattiva di Parghelia"></div>
@@ -138,7 +151,7 @@
     </section>
 
     <footer class="site-footer">
-      <p>Guardare al Futuro – Gruppo Consiliare Comune di Parghelia</p>
+      <p id="site-footer-text" data-i18n="footer">Guardare al Futuro – Gruppo Consiliare Comune di Parghelia</p>
     </footer>
   </main>
 
@@ -150,12 +163,12 @@
         <button id="gaf-chat-close" class="gaf-chat-close" type="button" aria-label="Chiudi chat">✕</button>
       </div>
 
-      <div class="gaf-chat-disclaimer">
+      <div class="gaf-chat-disclaimer" data-i18n="chatDisclaimer">
         Assistente automatico su archivio caricato: verifica sempre le fonti originali.
       </div>
 
       <div id="gaf-chat-messages" class="gaf-chat-messages">
-        <div class="gaf-msg gaf-msg-bot">Ciao! Chiedimi pure informazioni su Parghelia, storia, ricostruzione del 1905–1926 o articoli recenti.</div>
+        <div class="gaf-msg gaf-msg-bot" id="chat-welcome" data-i18n="chatWelcome">Ciao! Chiedimi pure informazioni su Parghelia, storia, ricostruzione del 1905–1926 o articoli recenti.</div>
       </div>
 
       <form id="gaf-chat-form" class="gaf-chat-form">
@@ -163,11 +176,11 @@
           id="gaf-chat-input"
           type="text"
           maxlength="600"
-          placeholder="Scrivi una domanda..."
+          placeholder="Scrivi una domanda..." data-i18n-placeholder="chatPlaceholder"
           autocomplete="off"
           required
         />
-        <button type="submit">Invia</button>
+        <button type="submit" data-i18n="send">Invia</button>
       </form>
     </div>
 
