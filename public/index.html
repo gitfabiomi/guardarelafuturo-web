@@ -51,6 +51,8 @@
     </div>
     <nav class="side-drawer-list">
       <button type="button" id="drawer-home-btn" class="drawer-item hidden" data-sezione="notizie">← Home (Timeline)</button>
+      <button type="button" class="drawer-item" data-sezione="storia">Storia</button>
+      <button type="button" class="drawer-item" data-sezione="attivita">Attività consiliare</button>
       <button type="button" class="drawer-item" data-sezione="scopri">Scopri Parghelia</button>
       <button type="button" class="drawer-item" data-sezione="piazza">Segnalazioni riservate</button>
       <button type="button" id="drawer-chat-btn" class="drawer-item">Assistente AI</button>
@@ -60,7 +62,7 @@
   <main id="main-container" class="home-main">
     <div id="esito-globale" class="alert hidden"></div>
 
-    <!-- SEZIONE 1: HOME / NOTIZIE (PAGINA FACEBOOK) -->
+    <!-- SEZIONE 1: HOME / NOTIZIE -->
     <section id="sez-notizie">
       <div class="card gruppo-box">
         <div class="fb-wrap">
@@ -75,10 +77,10 @@
       </div>
     </section>
 
-    <!-- SEZIONE 2: SCOPRI PARGHELIA (MENU VERTICALE A SINISTRA) -->
+    <!-- SEZIONE 2: STORIA E ATTIVITÀ CONSILIARE (CON MENU VERTICALE A SINISTRA) -->
     <section id="sez-scopri" class="hidden">
       <div class="scopri-layout">
-        <nav class="scopri-sidebar" aria-label="Argomenti di Parghelia">
+        <nav class="scopri-sidebar" aria-label="Argomenti di Storia e Attività">
           <button type="button" class="scopri-nav-btn active" data-argomento="storia">Storia e 1905–1926</button>
           <button type="button" class="scopri-nav-btn" data-argomento="territorio">Territorio e Scittarei</button>
           <button type="button" class="scopri-nav-btn" data-argomento="attivita">Attività consiliare</button>
@@ -89,7 +91,25 @@
       </div>
     </section>
 
-    <!-- SEZIONE 3: SEGNALAZIONI RISERVATE AI CONSIGLIERI -->
+    <!-- SEZIONE 3: SCOPRI PARGHELIA (MAPPA E LUOGHI) -->
+    <section id="sez-mappa" class="hidden">
+      <div class="card">
+        <span class="scopri-badge">Territorio e mappa</span>
+        <h2>Scopri Parghelia – Luoghi e mappa</h2>
+        <p class="meta">Esplora il centro abitato, Piazza Europa, Corso Vittorio Emanuele III, Fitili, contrada Quercia e i percorsi verso la costa.</p>
+        <ul class="scopri-list">
+          <li><strong>Centro e Piazza Europa:</strong> cuore istituzionale e civico del Comune di Parghelia.</li>
+          <li><strong>Corso Vittorio Emanuele III e via Portosalvo:</strong> asse storico e aree soggette a tutela paesaggistica.</li>
+          <li><strong>Scittarei e litorale:</strong> collegamenti storici verso le spiagge e la Costa degli Dei.</li>
+        </ul>
+        <div class="scopri-actions">
+          <a href="https://www.google.com/maps/search/?api=1&query=Parghelia+VV" target="_blank" rel="noopener noreferrer" class="btn btn-link">Apri su Google Maps</a>
+          <a href="https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=38.6786,15.9219" target="_blank" rel="noopener noreferrer" class="btn btn-sec btn-link">Apri Street View Parghelia</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- SEZIONE 4: SEGNALAZIONI RISERVATE AI CONSIGLIERI -->
     <section id="sez-piazza" class="hidden">
       <div class="card">
         <h2>Invia una segnalazione riservata</h2>
