@@ -21,16 +21,31 @@ binding = "AI"
 binding = "FOTO_BUCKET"
 bucket_name = "guardarelafuturo-foto"
 
+# Rate limiting nativo Cloudflare per login, invio segnalazioni e chat AI.
+[[ratelimits]]
+name = "RL_LOGIN"
+namespace_id = "1001"
+simple = { limit = 6, period = 60 }
+
+[[ratelimits]]
+name = "RL_INVIA"
+namespace_id = "1002"
+simple = { limit = 10, period = 60 }
+
+[[ratelimits]]
+name = "RL_CHAT"
+namespace_id = "1003"
+simple = { limit = 12, period = 60 }
+
 # Pulizia giornaliera dei record archiviati/scartati oltre 90 giorni.
 [triggers]
 crons = ["0 3 * * *"]
 
-# Abilita Workers Logs per la diagnostica temporanea del login.
 [observability]
 enabled = true
-head_sampling_rate = 1
+head_sampling_rate = 0.1
 
 [observability.logs]
 enabled = true
-invocation_logs = true
+invocation_logs = false
 persist = true
