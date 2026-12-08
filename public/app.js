@@ -45,6 +45,164 @@ const SCHEDE_SCOPRI = {
   }
 };
 
+const LUOGHI_FALLBACK = [
+  {
+    id: 1,
+    titolo: "Spiaggia Michelino",
+    categoria: "Spiagge",
+    latitudine: 38.6746,
+    longitudine: 15.9268,
+    descrizione: "Caletta sabbiosa incastonata sotto il costone roccioso di Parghelia, raggiungibile tramite scalinata e sentiero.",
+    info_utili: "Accesso a piedi con scalinata; verificare condizioni del mare e segnaletica locale.",
+    foto_url: "/segnalazioni.webp"
+  },
+  {
+    id: 2,
+    titolo: "Corso Vittorio Emanuele III e Centro Storico",
+    categoria: "Luoghi storici",
+    latitudine: 38.6786,
+    longitudine: 15.9219,
+    descrizione: "Asse principale nato con la ricostruzione post-1905 e il piano del 1926, con pavimentazioni in granito e affacci sul borgo.",
+    info_utili: "Passeggiata centrale; area soggetta a tutele storico-paesaggistiche e ordinanze viarie.",
+    foto_url: "/scopri.webp"
+  },
+  {
+    id: 3,
+    titolo: "Piazza Europa e Municipio",
+    categoria: "Servizi",
+    latitudine: 38.6793,
+    longitudine: 15.9225,
+    descrizione: "Spazio civico centrale di Parghelia dove ha sede il Comune.",
+    info_utili: "Piazza Europa 1, 89861 Parghelia (VV). Riferimento istituzionale e incontri pubblici.",
+    foto_url: "/sfondo.png"
+  },
+  {
+    id: 4,
+    titolo: "Accesso al Mare Scittareu / Portosalvo",
+    categoria: "Accessi al mare",
+    latitudine: 38.6774,
+    longitudine: 15.9196,
+    descrizione: "Antico percorso murato che collega l'area del Santuario di Portosalvo verso il tratto costiero.",
+    info_utili: "Percorso storico pedonale/murato; verificare accessibilità e varchi sul posto.",
+    foto_url: "/segnalazioni.webp"
+  },
+  {
+    id: 5,
+    titolo: "Area Sosta Centro / Via stazione",
+    categoria: "Parcheggi",
+    latitudine: 38.6789,
+    longitudine: 15.9204,
+    descrizione: "Punto di riferimento per la sosta veicolare in prossimità del centro urbano.",
+    info_utili: "Verificare segnaletica oraria, eventuali strisce blu e ordinanze stagionali.",
+    foto_url: "/sfondo.png"
+  }
+];
+
+let gafMap = null;
+let gafMarkersLayer = null;
+let luoghiCache = [];
+let categoriaMappaAttiva = "Tutti";
+
+function urlGoogleMaps(luogo) {
+  const lat = Number(luogo.latitudine);
+  const lng = Number(luogo.longitudine);
+  if (Number.isFinite(lat) && Number.isFinite(lng)) {
+    return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${lat},${lng}`)}`;
+  }
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${luogo.titolo} Parghelia VV`)}`;
+}
+
+function mostraSchedaLuogo(luogo) {
+  const box = document.getElementById("gaf-luogo-scheda");
+  if (!box) return;
+  if (!luogo) {
+    box.innerHTML = `<p class="meta">Nessun luogo disponibile per questa categoria.</p>`;
+    return;
+  }
+  const fotoHtml = luogo.foto_url
+    ? `<img src="${escapeHtml(luogo.foto_url)}" alt="${escapeHtml(luogo.titolo)}" class="luogo-foto" loading="lazy" />`
+    : "";
+  const infoHtml = luogo.info_utili
+    ? `<div class="luogo-info-box"><strong>Informazioni utili:</strong> ${escapeHtml(luogo.info_utili)}</div>`
+    : "";
+
+  box.innerHTML = `
+    <span class="scopri-badge">${escapeHtml(luogo.categoria || "Luogo")}</span>
+    <h3>${escapeHtml(luogo.titolo)}</h3>
+    ${fotoHtml}
+    <p>${escapeHtml(luogo.descrizione || "")}</p>
+    ${infoHtml}
+    <a href="${escapeHtml(urlGoogleMaps(luogo))}" target="_blank" rel="noopener noreferrer" class="btn-maps">Come arrivare</a>
+  `;
+}
+
+function aggiornaMarkerMappa() {
+  if (!gafMap || !gafMarkersLayer || typeof L === "undefined") return;
+  gafMarkersLayer.clearLayers();
+
+  const filtrati = categoriaMappaAttiva === "Tutti"
+    ? luoghiCache
+    : luoghiCache.filter(l => String(l.categoria || "") === categoriaMappaAttiva);
+
+  const bounds = [];
+  filtrati.forEach((luogo, idx) => {
+    const lat = Number(luogo.latitudine);
+    const lng = Number(luogo.longitudine);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+    bounds.push([lat, lng]);
+    const marker = L.marker([lat, lng]).addTo(gafMarkersLayer);
+    marker.bindTooltip(escapeHtml(luogo.titolo));
+    marker.on("click", () => {
+      gafMap.setView([lat, lng], Math.max(gafMap.getZoom(), 16));
+      mostraSchedaLuogo(luogo);
+    });
+    if (idx === 0) {
+      mostraSchedaLuogo(luogo);
+    }
+  });
+
+  if (!filtrati.length) {
+    mostraSchedaLuogo(null);
+  } else if (bounds.length > 1) {
+    gafMap.fitBounds(bounds, { padding: [24, 24], maxZoom: 16 });
+  } else {
+    gafMap.setView(bounds[0], 16);
+  }
+}
+
+async function inizializzaMappaParghelia() {
+  const mapEl = document.getElementById("gaf-mappa-box");
+  if (!mapEl || typeof L === "undefined") return;
+
+  if (!gafMap) {
+    gafMap = L.map("gaf-mappa-box", { scrollWheelZoom: false }).setView([38.6786, 15.9219], 15);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: "&copy; OpenStreetMap contributors"
+    }).addTo(gafMap);
+    gafMarkersLayer = L.layerGroup().addTo(gafMap);
+  }
+
+  try {
+    const res = await fetch("/api/luoghi");
+    const data = await res.json();
+    if (data?.ok && Array.isArray(data.luoghi) && data.luoghi.length) {
+      luoghiCache = data.luoghi;
+    } else if (!luoghiCache.length) {
+      luoghiCache = LUOGHI_FALLBACK;
+    }
+  } catch {
+    if (!luoghiCache.length) {
+      luoghiCache = LUOGHI_FALLBACK;
+    }
+  }
+
+  setTimeout(() => {
+    if (gafMap) gafMap.invalidateSize();
+    aggiornaMarkerMappa();
+  }, 120);
+}
+
 function aggiornaNavigazione(nome) {
   const isHome = nome === "notizie";
   const statoSfondo = (nome === "storia" || nome === "attivita" || nome === "scopri") ? "scopri" : nome;
@@ -103,6 +261,8 @@ function mostraSezione(nome, argomentoIniziale) {
     const gruppo = nome === "attivita" ? "attivita" : "storia";
     const defaultArg = argomentoIniziale || (gruppo === "attivita" ? "attivita" : "storia");
     aggiornaMenuSinistroGruppo(gruppo, defaultArg);
+  } else if (nome === "scopri") {
+    inizializzaMappaParghelia();
   }
 }
 
@@ -270,6 +430,14 @@ document.getElementById("gaf-drawer-backdrop")?.addEventListener("click", chiudi
 
 document.querySelectorAll(".scopri-nav-btn[data-argomento]").forEach((btn) => {
   btn.addEventListener("click", () => renderSchedaScopri(btn.dataset.argomento));
+});
+
+document.querySelectorAll("#mappa-filtri .filtro-btn[data-categoria]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    categoriaMappaAttiva = btn.dataset.categoria;
+    document.querySelectorAll("#mappa-filtri .filtro-btn").forEach(b => b.classList.toggle("active", b === btn));
+    aggiornaMarkerMappa();
+  });
 });
 
 document.getElementById("btn-invia-post")?.addEventListener("click", inviaPost);
