@@ -1,0 +1,53 @@
+cat << 'EOF' > public/manifest.webmanifest
+{
+  "name": "Guardare al Futuro - Parghelia",
+  "short_name": "Guardare al Futuro",
+  "description": "Portale civico e informativo del gruppo consiliare Guardare al Futuro di Parghelia (VV): notizie, atti consiliari, territorio e segnalazioni.",
+  "lang": "it-IT",
+  "dir": "ltr",
+  "id": "/",
+  "start_url": "/?source=pwa",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#1b2f5c",
+  "theme_color": "#1b2f5c",
+  "categories": ["government", "news", "navigation"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Scopri Parghelia",
+      "short_name": "Mappa",
+      "description": "Mappa interattiva e punti di interesse di Parghelia",
+      "url": "/#scopri",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Segnalazioni Riservate",
+      "short_name": "Segnala",
+      "description": "Invia una segnalazione al gruppo consiliare",
+      "url": "/#segnalazioni",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    }
+  ]
+}
+EOF
