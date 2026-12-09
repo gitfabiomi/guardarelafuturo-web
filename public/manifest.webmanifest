@@ -1,4 +1,4 @@
-cat << 'EOF' > public/manifest.webmanifest
+
 {
   "name": "Guardare al Futuro - Parghelia",
   "short_name": "Guardare al Futuro",
@@ -12,7 +12,11 @@ cat << 'EOF' > public/manifest.webmanifest
   "orientation": "portrait-primary",
   "background_color": "#1b2f5c",
   "theme_color": "#1b2f5c",
-  "categories": ["government", "news", "navigation"],
+  "categories": [
+    "government",
+    "news",
+    "navigation"
+  ],
   "icons": [
     {
       "src": "/icons/icon-192.png",
@@ -39,15 +43,24 @@ cat << 'EOF' > public/manifest.webmanifest
       "short_name": "Mappa",
       "description": "Mappa interattiva e punti di interesse di Parghelia",
       "url": "/#scopri",
-      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
     },
     {
       "name": "Segnalazioni Riservate",
       "short_name": "Segnala",
       "description": "Invia una segnalazione al gruppo consiliare",
       "url": "/#segnalazioni",
-      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
     }
   ]
 }
-EOF
