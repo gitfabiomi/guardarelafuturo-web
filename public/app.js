@@ -1,4 +1,3 @@
-
 function applicaLingua(lang, salva = true) {
   const lingua = lang === "en" ? "en" : "it";
   const diz = window.GAF_I18N?.[lingua];
@@ -38,9 +37,15 @@ function applicaLingua(lang, salva = true) {
     const sub = document.querySelector(".header-titles p");
     if (sub) sub.textContent = "Discover Parghelia";
   } else {
-    document.title = "Informazione e partecipazione";
+    document.title = "Parghelia – Notizie, territorio e partecipazione";
     const sub = document.querySelector(".header-titles p");
-    if (sub) sub.textContent = "Guardare al Futuro Parghelia – Notizie e segnalazioni riservate ai consiglieri";
+    if (sub) sub.textContent = "Parghelia – Notizie, territorio e partecipazione";
+  }
+  const btnHome = document.getElementById("btn-torna-home");
+  const btnSegnalazioni = document.querySelector('.nav-left [data-sezione="piazza"]');
+  if (btnHome && btnSegnalazioni) {
+    const homeVisibile = !btnHome.classList.contains("hidden");
+    btnSegnalazioni.classList.toggle("hidden", english || homeVisibile);
   }
   if (!document.getElementById("sez-scopri")?.classList.contains("hidden")) {
     const active = document.querySelector(".scopri-nav-btn.active")?.dataset.argomento || "storia";
@@ -302,6 +307,12 @@ function aggiornaNavigazione(nome) {
 
   const btnHome = document.getElementById("btn-torna-home");
   if (btnHome) btnHome.classList.toggle("hidden", isHome);
+
+  const btnSegnalazioni = document.querySelector('.nav-left [data-sezione="piazza"]');
+  if (btnSegnalazioni) {
+    const english = linguaCorrente() === "en";
+    btnSegnalazioni.classList.toggle("hidden", !isHome || english);
+  }
 
   const drawerHomeBtn = document.getElementById("drawer-home-btn");
   if (drawerHomeBtn) drawerHomeBtn.classList.toggle("hidden", isHome);
