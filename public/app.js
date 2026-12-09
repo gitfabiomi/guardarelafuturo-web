@@ -696,7 +696,7 @@ document.getElementById("btn-invia-post")?.addEventListener("click", inviaPost);
 })();
 
 // ==========================================
-// REGISTRAZIONE SERVICE WORKER, BANNER, MODALE iOS & VOCE MENU PWA
+// REGISTRAZIONE SERVICE WORKER, BANNER, MODALE & VOCE MENU PWA
 // ==========================================
 (() => {
   if ("serviceWorker" in navigator) {
@@ -742,6 +742,7 @@ document.getElementById("btn-invia-post")?.addEventListener("click", inviaPost);
 
   const isMobileViewport = window.matchMedia("(max-width: 768px)").matches;
   const ua = window.navigator.userAgent || "";
+  const isAndroid = /Android/i.test(ua);
   const isIos = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
   let deferredPrompt = null;
@@ -756,11 +757,32 @@ document.getElementById("btn-invia-post")?.addEventListener("click", inviaPost);
     try { sessionStorage.setItem("gaf-pwa-banner-closed", "1"); } catch {}
   }
 
-  function apriModaleIos() {
-    if (iosModal) iosModal.classList.remove("hidden");
+  function apriModaleIstruzioni() {
+    if (!iosModal) return;
+    const en = linguaCorrente() === "en";
+    const sub = iosModal.querySelector(".pwa-modal-brand p");
+    const steps = iosModal.querySelectorAll(".pwa-ios-steps li span:last-child");
+
+    if (isAndroid && steps.length >= 3) {
+      if (sub) {
+        sub.textContent = en
+          ? "Add the app to your Android Home Screen"
+          : "Aggiungi l'app alla schermata Home del tuo Android";
+      }
+      steps[0].textContent = en
+        ? "Tap the browser menu icon (⋮) in the top or bottom bar."
+        : "Tocca il menu del browser (⋮) nella barra in alto o in basso.";
+      steps[1].textContent = en
+        ? "Select «Install app» or «Add to Home screen»."
+        : "Seleziona «Installa app» o «Aggiungi a schermata Home».";
+      steps[2].textContent = en
+        ? "Confirm by tapping «Install» or «Add»."
+        : "Conferma toccando «Installa» o «Aggiungi».";
+    }
+    iosModal.classList.remove("hidden");
   }
 
-  function chiudiModaleIos() {
+  function chiudiModaleIstruzioni() {
     if (iosModal) iosModal.classList.add("hidden");
   }
 
@@ -778,8 +800,7 @@ document.getElementById("btn-invia-post")?.addEventListener("click", inviaPost);
       return;
     }
 
-    // Su iOS (Safari / Chrome iOS) o browser senza prompt nativo apre la guida visiva
-    apriModaleIos();
+    apriModaleIstruzioni();
   }
 
   closeBtn?.addEventListener("click", nascondiBanner);
@@ -789,18 +810,17 @@ document.getElementById("btn-invia-post")?.addEventListener("click", inviaPost);
     avviaInstallazione();
   });
 
-  iosModalClose?.addEventListener("click", chiudiModaleIos);
-  iosModalOk?.addEventListener("click", chiudiModaleIos);
+  iosModalClose?.addEventListener("click", chiudiModaleIstruzioni);
+  iosModalOk?.addEventListener("click", chiudiModaleIstruzioni);
   iosModal?.addEventListener("click", (e) => {
-    if (e.target === iosModal) chiudiModaleIos();
+    if (e.target === iosModal) chiudiModaleIstruzioni();
   });
 
-  // Android / Chromium mobile
+  // Cattura il prompt nativo su Android Chrome / Brave se disponibile
   window.addEventListener("beforeinstallprompt", (e) => {
     e.preventDefault();
     deferredPrompt = e;
     drawerInstallBtn?.classList.remove("hidden");
-
     if (isMobileViewport && !closedThisSession && banner) {
       banner.classList.remove("hidden");
     }
@@ -809,11 +829,11 @@ document.getElementById("btn-invia-post")?.addEventListener("click", inviaPost);
   window.addEventListener("appinstalled", () => {
     nascondiBanner();
     drawerInstallBtn?.classList.add("hidden");
-    chiudiModaleIos();
+    chiudiModaleIstruzioni();
   });
 
-  // iPhone / iPad (Safari e browser iOS)
-  if (isIos && isMobileViewport) {
+  // Su qualsiasi smartphone (sia Android che iOS), mostra subito la voce nel Menu e il banner iniziale
+  if (isMobileViewport && (isIos || isAndroid)) {
     drawerInstallBtn?.classList.remove("hidden");
     if (!closedThisSession && banner) {
       banner.classList.remove("hidden");
