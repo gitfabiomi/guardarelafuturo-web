@@ -53,18 +53,49 @@
     </div>
   </div>
 
-  <!-- BANNER DISCRETO INSTALLAZIONE PWA (ANDROID & iOS) -->
+  <!-- BANNER DISCRETO INSTALLAZIONE PWA (SOLO MOBILE BROWSER) -->
   <div id="pwa-install-banner" class="pwa-install-banner hidden" role="region" aria-label="Installa applicazione">
     <div class="pwa-install-content">
       <img src="/icons/icon-192.png" alt="" class="pwa-install-icon" />
       <div class="pwa-install-text">
-        <strong id="pwa-install-title">Installa l'app di Parghelia</strong>
-        <span id="pwa-install-desc">Accesso rapido a notizie, mappa e segnalazioni dal tuo smartphone.</span>
+        <strong id="pwa-install-title" data-i18n="pwaBannerTitle">Installa l'app di Parghelia</strong>
+        <span id="pwa-install-desc" data-i18n="pwaBannerDesc">Accesso rapido a notizie, mappa e segnalazioni dal telefono.</span>
       </div>
     </div>
     <div class="pwa-install-actions">
-      <button type="button" id="pwa-install-btn" class="pwa-install-action-btn">Installa</button>
+      <button type="button" id="pwa-install-btn" class="pwa-install-action-btn" data-i18n="pwaInstallBtn">Installa App</button>
       <button type="button" id="pwa-install-close" class="pwa-install-close-btn" aria-label="Chiudi avviso">✕</button>
+    </div>
+  </div>
+
+  <!-- MODALE GUIDATA INSTALLAZIONE iOS / SAFARI -->
+  <div id="pwa-ios-modal" class="pwa-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pwa-ios-modal-title">
+    <div class="pwa-modal-card">
+      <div class="pwa-modal-head">
+        <div class="pwa-modal-brand">
+          <img src="/icons/icon-192.png" alt="" class="pwa-modal-icon" />
+          <div>
+            <h3 id="pwa-ios-modal-title" data-i18n="iosModalTitle">Installa Guardare al Futuro</h3>
+            <p data-i18n="iosModalSubtitle">Aggiungi l'app alla schermata Home del tuo iPhone</p>
+          </div>
+        </div>
+        <button type="button" id="pwa-ios-modal-close" class="pwa-modal-close" aria-label="Chiudi">✕</button>
+      </div>
+      <ol class="pwa-ios-steps">
+        <li>
+          <span class="pwa-step-badge">1</span>
+          <span data-i18n="iosStep1">Tocca il pulsante Condividi (⬆️) nella barra di Safari.</span>
+        </li>
+        <li>
+          <span class="pwa-step-badge">2</span>
+          <span data-i18n="iosStep2">Scorri verso il basso e tocca «Aggiungi alla schermata Home» (➕).</span>
+        </li>
+        <li>
+          <span class="pwa-step-badge">3</span>
+          <span data-i18n="iosStep3">Tocca «Aggiungi» in alto a destra per creare l'icona.</span>
+        </li>
+      </ol>
+      <button type="button" id="pwa-ios-modal-ok" class="btn" data-i18n="iosModalOk">Ho capito</button>
     </div>
   </div>
 
@@ -81,7 +112,7 @@
       <button type="button" class="drawer-item" data-sezione="attivita" data-i18n="councilActivity">Attività consiliare</button>
       <button type="button" class="drawer-item" data-sezione="scopri" data-i18n="discover">Scopri Parghelia</button>
       <button type="button" class="drawer-item" data-sezione="piazza" data-i18n="privateReports">Segnalazioni riservate</button>
-      <button type="button" id="drawer-install-btn" class="drawer-item hidden" data-i18n="installApp">📲 Installa App</button>
+      <button type="button" id="drawer-install-btn" class="drawer-item drawer-item-install hidden" data-i18n="installAppMenu">📲 Installa l'App sul telefono</button>
     </nav>
 
     <!-- CONTROLLI LINGUA E AREA RISERVATA NEL DRAWER (VISIBILI SU MOBILE) -->
