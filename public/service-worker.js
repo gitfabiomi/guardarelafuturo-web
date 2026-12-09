@@ -1,4 +1,5 @@
-const CACHE_VERSION = "gf-parghelia-v2";
+
+const CACHE_VERSION = "gf-parghelia-v3";
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const DATA_CACHE = `${CACHE_VERSION}-data`;
 
@@ -75,7 +76,11 @@ self.addEventListener("fetch", (event) => {
   const pathname = url.pathname;
 
   // Divieto assoluto di caching per area admin, auth, invio e foto riservate
-  if (NEVER_CACHE_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(prefix))) {
+  if (
+    NEVER_CACHE_PREFIXES.some(
+      (prefix) => pathname === prefix || pathname.startsWith(prefix)
+    )
+  ) {
     return;
   }
 
@@ -94,8 +99,15 @@ self.addEventListener("fetch", (event) => {
           caches.match(request).then((cached) => {
             if (cached) return cached;
             return new Response(
-              JSON.stringify({ ok: false, offline: true, errore: "Connessione assente." }),
-              { status: 503, headers: { "Content-Type": "application/json" } }
+              JSON.stringify({
+                ok: false,
+                offline: true,
+                errore: "Connessione assente."
+              }),
+              {
+                status: 503,
+                headers: { "Content-Type": "application/json" }
+              }
             );
           })
         )
@@ -115,12 +127,16 @@ self.addEventListener("fetch", (event) => {
         .then((networkResponse) => {
           if (networkResponse && networkResponse.ok) {
             const copy = networkResponse.clone();
-            caches.open(STATIC_CACHE).then((cache) => cache.put("/index.html", copy));
+            caches.open(STATIC_CACHE).then((cache) =>
+              cache.put("/index.html", copy)
+            );
           }
           return networkResponse;
         })
         .catch(() =>
-          caches.match(request).then((cached) => cached || caches.match("/index.html"))
+          caches.match(request).then(
+            (cached) => cached || caches.match("/index.html")
+          )
         )
     );
     return;
@@ -131,9 +147,15 @@ self.addEventListener("fetch", (event) => {
     caches.match(request).then((cached) => {
       const fetchPromise = fetch(request)
         .then((networkResponse) => {
-          if (networkResponse && networkResponse.ok && networkResponse.type === "basic") {
+          if (
+            networkResponse &&
+            networkResponse.ok &&
+            networkResponse.type === "basic"
+          ) {
             const copy = networkResponse.clone();
-            caches.open(STATIC_CACHE).then((cache) => cache.put(request, copy));
+            caches.open(STATIC_CACHE).then((cache) =>
+              cache.put(request, copy)
+            );
           }
           return networkResponse;
         })
