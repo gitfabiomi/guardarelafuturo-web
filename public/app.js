@@ -28,7 +28,7 @@ function applicaLingua(lang, salva = true) {
   const english = lingua === "en";
   document.getElementById("home-tourism-intro")?.classList.toggle("hidden", !english);
   document.getElementById("home-facebook-feed")?.classList.toggle("hidden", english);
-  document.querySelectorAll('[data-sezione="attivita"], [data-sezione="piazza"], #drawer-chat-btn, #btn-area-riservata-top').forEach(el => {
+  document.querySelectorAll('[data-sezione="attivita"], [data-sezione="piazza"], #btn-area-riservata-top, #btn-area-riservata-drawer').forEach(el => {
     el.classList.toggle("hidden", english);
   });
   document.querySelectorAll('.scopri-nav-btn[data-gruppo="attivita"]').forEach(el => el.classList.toggle("hidden", english));
@@ -415,8 +415,12 @@ function aggiornaNavigazione(nome) {
   const drawerHomeBtn = document.getElementById("drawer-home-btn");
   if (drawerHomeBtn) drawerHomeBtn.classList.toggle("hidden", isHome);
 
+  const english = linguaCorrente() === "en";
   const btnAreaTop = document.getElementById("btn-area-riservata-top");
-  if (btnAreaTop) btnAreaTop.classList.toggle("hidden", !isHome);
+  if (btnAreaTop) btnAreaTop.classList.toggle("hidden", !isHome || english);
+
+  const btnAreaDrawer = document.getElementById("btn-area-riservata-drawer");
+  if (btnAreaDrawer) btnAreaDrawer.classList.toggle("hidden", english);
 
   document.querySelectorAll(".nav-pill-btn[data-sezione]").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.sezione === nome);
@@ -426,10 +430,9 @@ function aggiornaNavigazione(nome) {
     item.classList.toggle("active", item.dataset.sezione === nome);
   });
 
-  // Sincronizzazione barra di navigazione inferiore mobile (PWA)
-  const sezioneBottomAttiva = (nome === "attivita") ? "storia" : nome;
+  // Sincronizzazione barra di navigazione inferiore mobile (Notizie, Segnala, Mappa, Menu)
   document.querySelectorAll(".bottom-nav-item[data-sezione]").forEach((item) => {
-    const isActive = item.dataset.sezione === sezioneBottomAttiva;
+    const isActive = item.dataset.sezione === nome;
     item.classList.toggle("active", isActive);
     if (isActive) {
       item.setAttribute("aria-current", "page");
@@ -483,19 +486,29 @@ function chiudiMenuLaterale() {
   const drawer = document.getElementById("gaf-side-drawer");
   const backdrop = document.getElementById("gaf-drawer-backdrop");
   const openBtn = document.getElementById("btn-apri-menu");
+  const bottomMenuBtn = document.getElementById("bottom-nav-menu-btn");
   if (drawer) drawer.hidden = true;
   if (backdrop) backdrop.classList.add("hidden");
   if (openBtn) openBtn.setAttribute("aria-expanded", "false");
+  if (bottomMenuBtn) {
+    bottomMenuBtn.setAttribute("aria-expanded", "false");
+    bottomMenuBtn.classList.remove("active");
+  }
 }
 
 function apriMenuLaterale() {
   const drawer = document.getElementById("gaf-side-drawer");
   const backdrop = document.getElementById("gaf-drawer-backdrop");
   const openBtn = document.getElementById("btn-apri-menu");
+  const bottomMenuBtn = document.getElementById("bottom-nav-menu-btn");
   if (!drawer) return;
   drawer.hidden = false;
   if (backdrop) backdrop.classList.remove("hidden");
   if (openBtn) openBtn.setAttribute("aria-expanded", "true");
+  if (bottomMenuBtn) {
+    bottomMenuBtn.setAttribute("aria-expanded", "true");
+    bottomMenuBtn.classList.add("active");
+  }
 }
 
 function mostraEsito(testo) {
@@ -639,14 +652,17 @@ document.querySelectorAll(".nav-pill-btn[data-sezione], .drawer-item[data-sezion
   });
 });
 
-document.getElementById("btn-apri-menu")?.addEventListener("click", () => {
+function toggleMenuLaterale() {
   const drawer = document.getElementById("gaf-side-drawer");
   if (drawer && !drawer.hidden) {
     chiudiMenuLaterale();
   } else {
     apriMenuLaterale();
   }
-});
+}
+
+document.getElementById("btn-apri-menu")?.addEventListener("click", toggleMenuLaterale);
+document.getElementById("bottom-nav-menu-btn")?.addEventListener("click", toggleMenuLaterale);
 
 document.getElementById("btn-chiudi-menu")?.addEventListener("click", chiudiMenuLaterale);
 document.getElementById("gaf-drawer-backdrop")?.addEventListener("click", chiudiMenuLaterale);
@@ -681,10 +697,9 @@ document.getElementById("btn-invia-post")?.addEventListener("click", inviaPost);
 })();
 
 // ==========================================
-// REGISTRAZIONE SERVICE WORKER & BANNER INSTALLAZIONE PWA
+// REGISTRAZIONE SERVICE WORKER, BANNER & VOCE MENU INSTALLAZIONE PWA
 // ==========================================
 (() => {
-  // 1. Service Worker con aggiornamento automatico
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", () => {
       navigator.serviceWorker
@@ -711,24 +726,18 @@ document.getElementById("btn-invia-post")?.addEventListener("click", inviaPost);
     });
   }
 
-  // 2. Banner discreto installazione (solo smartphone, mai invadente su desktop)
   const banner = document.getElementById("pwa-install-banner");
   const installBtn = document.getElementById("pwa-install-btn");
   const closeBtn = document.getElementById("pwa-install-close");
   const titleEl = document.getElementById("pwa-install-title");
   const descEl = document.getElementById("pwa-install-desc");
-  if (!banner || !installBtn || !closeBtn) return;
+  const drawerInstallBtn = document.getElementById("drawer-install-btn");
 
   const isStandalone =
     window.matchMedia("(display-mode: standalone)").matches ||
     window.navigator.standalone === true;
 
-  let dismissed = false;
-  try {
-    dismissed = localStorage.getItem("gaf-pwa-banner-dismissed") === "1";
-  } catch {}
-
-  if (isStandalone || dismissed) return;
+  if (isStandalone) return;
 
   const isMobileViewport = window.matchMedia("(max-width: 768px)").matches;
   const ua = window.navigator.userAgent || "";
@@ -737,21 +746,54 @@ document.getElementById("btn-invia-post")?.addEventListener("click", inviaPost);
 
   let deferredPrompt = null;
 
-  function nascondiBanner(salvaScelta = true) {
-    banner.classList.add("hidden");
-    if (salvaScelta) {
-      try { localStorage.setItem("gaf-pwa-banner-dismissed", "1"); } catch {}
-    }
+  // Chiusura banner valida solo per la sessione corrente (riappare alla riapertura se non ancora installata)
+  let closedThisSession = false;
+  try {
+    closedThisSession = sessionStorage.getItem("gaf-pwa-banner-closed") === "1";
+  } catch {}
+
+  function nascondiBanner() {
+    if (banner) banner.classList.add("hidden");
+    try { sessionStorage.setItem("gaf-pwa-banner-closed", "1"); } catch {}
   }
 
-  closeBtn.addEventListener("click", () => nascondiBanner(true));
+  async function avviaInstallazione() {
+    const en = linguaCorrente() === "en";
+    if (deferredPrompt) {
+      deferredPrompt.prompt();
+      try {
+        const choice = await deferredPrompt.userChoice;
+        if (choice?.outcome === "accepted") {
+          nascondiBanner();
+          drawerInstallBtn?.classList.add("hidden");
+        }
+      } catch {}
+      deferredPrompt = null;
+      return;
+    }
 
-  // Android / Chromium mobile
+    // Fallback istruzioni per Safari iOS o browser senza prompt automatico
+    mostraEsito(en
+      ? "To install the app on iPhone/iPad: tap Share (⬆️) in Safari and select 'Add to Home Screen'."
+      : "Per installare l'app su iPhone/iPad: tocca Condividi (⬆️) nella barra di Safari e scegli «Aggiungi alla schermata Home».");
+  }
+
+  closeBtn?.addEventListener("click", nascondiBanner);
+  installBtn?.addEventListener("click", avviaInstallazione);
+  drawerInstallBtn?.addEventListener("click", () => {
+    chiudiMenuLaterale();
+    avviaInstallazione();
+  });
+
+  // Android / Chromium
   window.addEventListener("beforeinstallprompt", (e) => {
     e.preventDefault();
-    if (!isMobileViewport) return;
     deferredPrompt = e;
 
+    // La voce nel Menu laterale resta sempre disponibile finché non si installa
+    drawerInstallBtn?.classList.remove("hidden");
+
+    if (!isMobileViewport || closedThisSession || !banner) return;
     const en = linguaCorrente() === "en";
     if (titleEl) titleEl.textContent = en ? "Install Parghelia App" : "Installa l'app di Parghelia";
     if (descEl) {
@@ -759,38 +801,32 @@ document.getElementById("btn-invia-post")?.addEventListener("click", inviaPost);
         ? "Quick access to news, map and reports on your phone."
         : "Accesso rapido a notizie, mappa e segnalazioni dal tuo smartphone.";
     }
-    installBtn.textContent = en ? "Install" : "Installa";
-    installBtn.classList.remove("hidden");
+    if (installBtn) {
+      installBtn.textContent = en ? "Install" : "Installa";
+      installBtn.classList.remove("hidden");
+    }
     banner.classList.remove("hidden");
-  });
-
-  installBtn.addEventListener("click", async () => {
-    if (!deferredPrompt) return;
-    deferredPrompt.prompt();
-    try {
-      const choice = await deferredPrompt.userChoice;
-      if (choice?.outcome === "accepted") {
-        nascondiBanner(true);
-      }
-    } catch {}
-    deferredPrompt = null;
   });
 
   window.addEventListener("appinstalled", () => {
-    nascondiBanner(true);
+    nascondiBanner();
+    drawerInstallBtn?.classList.add("hidden");
   });
 
-  // iPhone / iPad Safari (istruzioni manuali rapide)
+  // iPhone / iPad Safari
   if (isIos && isSafari && isMobileViewport) {
-    const en = linguaCorrente() === "en";
-    if (titleEl) titleEl.textContent = en ? "Add to Home Screen" : "Aggiungi alla schermata Home";
-    if (descEl) {
-      descEl.textContent = en
-        ? "Tap Share (⬆️) in Safari and select 'Add to Home Screen'."
-        : "Tocca Condividi (⬆️) su Safari e scegli «Aggiungi alla schermata Home».";
+    drawerInstallBtn?.classList.remove("hidden");
+    if (!closedThisSession && banner) {
+      const en = linguaCorrente() === "en";
+      if (titleEl) titleEl.textContent = en ? "Add to Home Screen" : "Aggiungi alla schermata Home";
+      if (descEl) {
+        descEl.textContent = en
+          ? "Tap Share (⬆️) in Safari and select 'Add to Home Screen'."
+          : "Tocca Condividi (⬆️) su Safari e scegli «Aggiungi alla schermata Home».";
+      }
+      installBtn?.classList.add("hidden");
+      banner.classList.remove("hidden");
     }
-    installBtn.classList.add("hidden");
-    banner.classList.remove("hidden");
   }
 })();
 
@@ -800,7 +836,6 @@ document.getElementById("btn-invia-post")?.addEventListener("click", inviaPost);
 (() => {
   const toggleBtn = document.getElementById("gaf-chat-toggle");
   const closeBtn = document.getElementById("gaf-chat-close");
-  const drawerChatBtn = document.getElementById("drawer-chat-btn");
   const panel = document.getElementById("gaf-chat-panel");
   const form = document.getElementById("gaf-chat-form");
   const input = document.getElementById("gaf-chat-input");
@@ -855,13 +890,6 @@ document.getElementById("btn-invia-post")?.addEventListener("click", inviaPost);
     panel.hidden = isOpen;
     toggleBtn.setAttribute("aria-expanded", String(!isOpen));
     if (!isOpen) input.focus();
-  });
-
-  drawerChatBtn?.addEventListener("click", () => {
-    chiudiMenuLaterale();
-    panel.hidden = false;
-    toggleBtn.setAttribute("aria-expanded", "true");
-    input.focus();
   });
 
   closeBtn?.addEventListener("click", () => {
