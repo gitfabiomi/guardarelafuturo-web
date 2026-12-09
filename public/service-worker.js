@@ -7,6 +7,7 @@ const APP_SHELL = [
   "/",
   "/index.html",
   "/style.css",
+  "/i18n.js",
   "/app.js",
   "/manifest.webmanifest",
   "/logo.jpg",
