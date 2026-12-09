@@ -33,7 +33,7 @@ function applicaLingua(lang, salva = true) {
   });
   document.querySelectorAll('.scopri-nav-btn[data-gruppo="attivita"]').forEach(el => el.classList.toggle("hidden", english));
   const sezionePoliticaAperta = !document.getElementById("sez-piazza")?.classList.contains("hidden") ||
-    ( !document.getElementById("sez-scopri")?.classList.contains("hidden") &&
+    (!document.getElementById("sez-scopri")?.classList.contains("hidden") &&
       document.querySelector(".scopri-nav-btn.active")?.dataset.gruppo === "attivita");
   if (english && sezionePoliticaAperta) mostraSezione("notizie");
   if (english) {
@@ -57,6 +57,7 @@ function applicaLingua(lang, salva = true) {
   }
   if (!document.getElementById("sez-mappa")?.classList.contains("hidden")) aggiornaMarkerMappa();
 }
+
 const SCHEDE_SCOPRI = {
   storia: {
     badge: "Storia e memoria",
@@ -117,20 +118,29 @@ const SCHEDE_SCOPRI = {
 
 const SCHEDE_SCOPRI_EN = {
   storia: {
-    badge:"History and heritage",
-    titolo:"Old Parghelia, the 1905 earthquake and reconstruction (1905–1926)",
-    descrizione:"From the historic village and maritime traditions to the town’s twentieth-century reconstruction along Corso Vittorio Emanuele III and the 1926 town plan associated with engineer Alberto Bedarida.",
-    punti:["Traces of the old settlement and the memory of the reconstruction after the 1905 earthquake.","The street layout, kerbs and steps made with local granite.","Learn more about Parghelia’s history through the website assistant."],
-    domandaChat:"Tell me about Parghelia’s history and the reconstruction after the 1905 earthquake."
+    badge: "History and heritage",
+    titolo: "Old Parghelia, the 1905 earthquake and reconstruction (1905–1926)",
+    descrizione: "From the historic village and maritime traditions to the town’s twentieth-century reconstruction along Corso Vittorio Emanuele III and the 1926 town plan associated with engineer Alberto Bedarida.",
+    punti: [
+      "Traces of the old settlement and the memory of the reconstruction after the 1905 earthquake.",
+      "The street layout, kerbs and steps made with local granite.",
+      "Learn more about Parghelia’s history through the website assistant."
+    ],
+    domandaChat: "Tell me about Parghelia’s history and the reconstruction after the 1905 earthquake."
   },
   territorio: {
-    badge:"Landscape and coastline",
-    titolo:"The landscape, Scittarei paths and coastline",
-    descrizione:"A landscape between the hills and the Costa degli Dei, with historic walled paths leading down to the sea (known locally as Scittarei), beaches and a distinctive coastal environment.",
-    punti:["Historic walled paths linking the village, countryside and coastline.","The coastline, beaches and local natural landscape.","Historic routes and places that help visitors understand the area."],
-    domandaChat:"What are the Scittarei paths and how are they connected to Parghelia’s coastline?"
+    badge: "Landscape and coastline",
+    titolo: "The landscape, Scittarei paths and coastline",
+    descrizione: "A landscape between the hills and the Costa degli Dei, with historic walled paths leading down to the sea (known locally as Scittarei), beaches and a distinctive coastal environment.",
+    punti: [
+      "Historic walled paths linking the village, countryside and coastline.",
+      "The coastline, beaches and local natural landscape.",
+      "Historic routes and places that help visitors understand the area."
+    ],
+    domandaChat: "What are the Scittarei paths and how are they connected to Parghelia’s coastline?"
   }
 };
+
 const LUOGHI_FALLBACK = [
   {
     id: 1,
@@ -186,6 +196,7 @@ const LUOGHI_FALLBACK = [
 
 let gafMap = null;
 let gafMarkersLayer = null;
+let gafUserLocationLayer = null;
 let luoghiCache = [];
 let categoriaMappaAttiva = "Tutti";
 
@@ -202,7 +213,7 @@ function testoLuogo(luogo, campo) {
     if (campoInglese) return campoInglese;
     if (traduzioni?.[chiave]) return traduzioni[chiave];
     if (campo === "categoria") {
-      return ({ "Spiagge":"Beaches", "Luoghi storici":"Historic places", "Parcheggi":"Parking", "Servizi":"Services", "Accessi al mare":"Sea access" })[luogo.categoria] || "Place";
+      return ({ "Spiagge": "Beaches", "Luoghi storici": "Historic places", "Parcheggi": "Parking", "Servizi": "Services", "Accessi al mare": "Sea access" })[luogo.categoria] || "Place";
     }
     if (campo === "descrizione" || campo === "info_utili") return window.GAF_I18N.en.missingTranslation;
   }
@@ -293,6 +304,7 @@ async function inizializzaMappaParghelia() {
       attribution: "&copy; OpenStreetMap contributors"
     }).addTo(gafMap);
     gafMarkersLayer = L.layerGroup().addTo(gafMap);
+    gafUserLocationLayer = L.layerGroup().addTo(gafMap);
   }
 
   try {
@@ -313,6 +325,77 @@ async function inizializzaMappaParghelia() {
     if (gafMap) gafMap.invalidateSize();
     aggiornaMarkerMappa();
   }, 120);
+}
+
+function centraSuMiaPosizione() {
+  const btn = document.getElementById("btn-mia-posizione");
+  const labelEl = document.getElementById("btn-mia-posizione-label");
+  const en = linguaCorrente() === "en";
+
+  if (!("geolocation" in navigator)) {
+    mostraEsito(en
+      ? "Geolocation is not supported by your browser."
+      : "La geolocalizzazione non è supportata dal tuo browser.");
+    return;
+  }
+
+  if (btn) btn.disabled = true;
+  if (labelEl) labelEl.textContent = en ? "Locating..." : "Ricerca GPS...";
+
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      if (btn) btn.disabled = false;
+      if (labelEl) labelEl.textContent = en ? "My location" : "La mia posizione";
+
+      const { latitude, longitude, accuracy } = pos.coords;
+      if (!gafMap || !gafUserLocationLayer || typeof L === "undefined") return;
+
+      gafUserLocationLayer.clearLayers();
+      const raggio = Math.min(Math.max(accuracy || 25, 12), 250);
+
+      L.circle([latitude, longitude], {
+        radius: raggio,
+        color: "#1b2f5c",
+        fillColor: "#3b82f6",
+        fillOpacity: 0.16,
+        weight: 1
+      }).addTo(gafUserLocationLayer);
+
+      const userMarker = L.circleMarker([latitude, longitude], {
+        radius: 8,
+        color: "#ffffff",
+        weight: 2.5,
+        fillColor: "#1d4ed8",
+        fillOpacity: 1
+      }).addTo(gafUserLocationLayer);
+
+      userMarker.bindPopup(
+        en ? "<strong>You are here</strong>" : "<strong>La tua posizione attuale</strong>"
+      ).openPopup();
+
+      gafMap.setView([latitude, longitude], 16);
+    },
+    (err) => {
+      if (btn) btn.disabled = false;
+      if (labelEl) labelEl.textContent = en ? "My location" : "La mia posizione";
+
+      let msgIt = "Impossibile rilevare la posizione attuale.";
+      let msgEn = "Unable to detect your current location.";
+      if (err && err.code === 1) {
+        msgIt = "Permesso di geolocalizzazione negato. Puoi abilitarlo dalle impostazioni del browser.";
+        msgEn = "Location permission denied. You can enable it in your browser settings.";
+      } else if (err && err.code === 3) {
+        msgIt = "Tempo scaduto durante la ricerca del segnale GPS.";
+        msgEn = "Location request timed out.";
+      }
+      mostraEsito(en ? msgEn : msgIt);
+    },
+    {
+      enableHighAccuracy: true,
+      timeout: 10000,
+      maximumAge: 30000
+    }
+  );
 }
 
 function aggiornaNavigazione(nome) {
@@ -341,6 +424,18 @@ function aggiornaNavigazione(nome) {
 
   document.querySelectorAll(".drawer-item[data-sezione]").forEach((item) => {
     item.classList.toggle("active", item.dataset.sezione === nome);
+  });
+
+  // Sincronizzazione barra di navigazione inferiore mobile (PWA)
+  const sezioneBottomAttiva = (nome === "attivita") ? "storia" : nome;
+  document.querySelectorAll(".bottom-nav-item[data-sezione]").forEach((item) => {
+    const isActive = item.dataset.sezione === sezioneBottomAttiva;
+    item.classList.toggle("active", isActive);
+    if (isActive) {
+      item.setAttribute("aria-current", "page");
+    } else {
+      item.removeAttribute("aria-current");
+    }
   });
 
   const mainEl = document.getElementById("main-container");
@@ -529,7 +624,7 @@ document.getElementById("btn-torna-home")?.addEventListener("click", () => {
   mostraSezione("notizie");
 });
 
-document.querySelectorAll(".nav-pill-btn[data-sezione], .drawer-item[data-sezione]").forEach((btn) => {
+document.querySelectorAll(".nav-pill-btn[data-sezione], .drawer-item[data-sezione], .bottom-nav-item[data-sezione]").forEach((btn) => {
   btn.addEventListener("click", () => {
     const sez = btn.dataset.sezione;
     if (sez === "storia") {
@@ -540,6 +635,7 @@ document.querySelectorAll(".nav-pill-btn[data-sezione], .drawer-item[data-sezion
       mostraSezione(sez);
     }
     chiudiMenuLaterale();
+    window.scrollTo({ top: 0, behavior: "smooth" });
   });
 });
 
@@ -567,7 +663,136 @@ document.querySelectorAll("#mappa-filtri .filtro-btn[data-categoria]").forEach((
   });
 });
 
+document.getElementById("btn-mia-posizione")?.addEventListener("click", centraSuMiaPosizione);
 document.getElementById("btn-invia-post")?.addEventListener("click", inviaPost);
+
+// ==========================================
+// ROUTING INIZIALE DA SHORTCUTS PWA (?sezione=...)
+// ==========================================
+(() => {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const sez = params.get("sezione");
+    if (sez && ["notizie", "scopri", "storia", "attivita", "piazza"].includes(sez)) {
+      if (sez === "piazza" && linguaCorrente() === "en") return;
+      mostraSezione(sez);
+    }
+  } catch {}
+})();
+
+// ==========================================
+// REGISTRAZIONE SERVICE WORKER & BANNER INSTALLAZIONE PWA
+// ==========================================
+(() => {
+  // 1. Service Worker con aggiornamento automatico
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker
+        .register("/service-worker.js", { scope: "/" })
+        .then((registration) => {
+          registration.addEventListener("updatefound", () => {
+            const newWorker = registration.installing;
+            if (!newWorker) return;
+            newWorker.addEventListener("statechange", () => {
+              if (newWorker.state === "installed" && navigator.serviceWorker.controller) {
+                newWorker.postMessage({ type: "SKIP_WAITING" });
+              }
+            });
+          });
+        })
+        .catch(() => {});
+
+      let refreshing = false;
+      navigator.serviceWorker.addEventListener("controllerchange", () => {
+        if (refreshing) return;
+        refreshing = true;
+        window.location.reload();
+      });
+    });
+  }
+
+  // 2. Banner discreto installazione (solo smartphone, mai invadente su desktop)
+  const banner = document.getElementById("pwa-install-banner");
+  const installBtn = document.getElementById("pwa-install-btn");
+  const closeBtn = document.getElementById("pwa-install-close");
+  const titleEl = document.getElementById("pwa-install-title");
+  const descEl = document.getElementById("pwa-install-desc");
+  if (!banner || !installBtn || !closeBtn) return;
+
+  const isStandalone =
+    window.matchMedia("(display-mode: standalone)").matches ||
+    window.navigator.standalone === true;
+
+  let dismissed = false;
+  try {
+    dismissed = localStorage.getItem("gaf-pwa-banner-dismissed") === "1";
+  } catch {}
+
+  if (isStandalone || dismissed) return;
+
+  const isMobileViewport = window.matchMedia("(max-width: 768px)").matches;
+  const ua = window.navigator.userAgent || "";
+  const isIos = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const isSafari = /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS/.test(ua);
+
+  let deferredPrompt = null;
+
+  function nascondiBanner(salvaScelta = true) {
+    banner.classList.add("hidden");
+    if (salvaScelta) {
+      try { localStorage.setItem("gaf-pwa-banner-dismissed", "1"); } catch {}
+    }
+  }
+
+  closeBtn.addEventListener("click", () => nascondiBanner(true));
+
+  // Android / Chromium mobile
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    if (!isMobileViewport) return;
+    deferredPrompt = e;
+
+    const en = linguaCorrente() === "en";
+    if (titleEl) titleEl.textContent = en ? "Install Parghelia App" : "Installa l'app di Parghelia";
+    if (descEl) {
+      descEl.textContent = en
+        ? "Quick access to news, map and reports on your phone."
+        : "Accesso rapido a notizie, mappa e segnalazioni dal tuo smartphone.";
+    }
+    installBtn.textContent = en ? "Install" : "Installa";
+    installBtn.classList.remove("hidden");
+    banner.classList.remove("hidden");
+  });
+
+  installBtn.addEventListener("click", async () => {
+    if (!deferredPrompt) return;
+    deferredPrompt.prompt();
+    try {
+      const choice = await deferredPrompt.userChoice;
+      if (choice?.outcome === "accepted") {
+        nascondiBanner(true);
+      }
+    } catch {}
+    deferredPrompt = null;
+  });
+
+  window.addEventListener("appinstalled", () => {
+    nascondiBanner(true);
+  });
+
+  // iPhone / iPad Safari (istruzioni manuali rapide)
+  if (isIos && isSafari && isMobileViewport) {
+    const en = linguaCorrente() === "en";
+    if (titleEl) titleEl.textContent = en ? "Add to Home Screen" : "Aggiungi alla schermata Home";
+    if (descEl) {
+      descEl.textContent = en
+        ? "Tap Share (⬆️) in Safari and select 'Add to Home Screen'."
+        : "Tocca Condividi (⬆️) su Safari e scegli «Aggiungi alla schermata Home».";
+    }
+    installBtn.classList.add("hidden");
+    banner.classList.remove("hidden");
+  }
+})();
 
 // ==========================================
 // WIDGET CHAT FLOTTANTE IN BASSO A DESTRA
