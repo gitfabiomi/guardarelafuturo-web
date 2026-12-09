@@ -430,7 +430,6 @@ function aggiornaNavigazione(nome) {
     item.classList.toggle("active", item.dataset.sezione === nome);
   });
 
-  // Sincronizzazione barra di navigazione inferiore mobile (Notizie, Segnala, Mappa, Menu)
   document.querySelectorAll(".bottom-nav-item[data-sezione]").forEach((item) => {
     const isActive = item.dataset.sezione === nome;
     item.classList.toggle("active", isActive);
@@ -697,7 +696,7 @@ document.getElementById("btn-invia-post")?.addEventListener("click", inviaPost);
 })();
 
 // ==========================================
-// REGISTRAZIONE SERVICE WORKER, BANNER & VOCE MENU INSTALLAZIONE PWA
+// REGISTRAZIONE SERVICE WORKER, BANNER, MODALE iOS & VOCE MENU PWA
 // ==========================================
 (() => {
   if ("serviceWorker" in navigator) {
@@ -729,24 +728,24 @@ document.getElementById("btn-invia-post")?.addEventListener("click", inviaPost);
   const banner = document.getElementById("pwa-install-banner");
   const installBtn = document.getElementById("pwa-install-btn");
   const closeBtn = document.getElementById("pwa-install-close");
-  const titleEl = document.getElementById("pwa-install-title");
-  const descEl = document.getElementById("pwa-install-desc");
   const drawerInstallBtn = document.getElementById("drawer-install-btn");
+  const iosModal = document.getElementById("pwa-ios-modal");
+  const iosModalClose = document.getElementById("pwa-ios-modal-close");
+  const iosModalOk = document.getElementById("pwa-ios-modal-ok");
 
   const isStandalone =
     window.matchMedia("(display-mode: standalone)").matches ||
     window.navigator.standalone === true;
 
+  // Se l'app è già installata e aperta da schermata Home, non mostra alcun invito
   if (isStandalone) return;
 
   const isMobileViewport = window.matchMedia("(max-width: 768px)").matches;
   const ua = window.navigator.userAgent || "";
   const isIos = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  const isSafari = /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS/.test(ua);
 
   let deferredPrompt = null;
 
-  // Chiusura banner valida solo per la sessione corrente (riappare alla riapertura se non ancora installata)
   let closedThisSession = false;
   try {
     closedThisSession = sessionStorage.getItem("gaf-pwa-banner-closed") === "1";
@@ -757,8 +756,15 @@ document.getElementById("btn-invia-post")?.addEventListener("click", inviaPost);
     try { sessionStorage.setItem("gaf-pwa-banner-closed", "1"); } catch {}
   }
 
+  function apriModaleIos() {
+    if (iosModal) iosModal.classList.remove("hidden");
+  }
+
+  function chiudiModaleIos() {
+    if (iosModal) iosModal.classList.add("hidden");
+  }
+
   async function avviaInstallazione() {
-    const en = linguaCorrente() === "en";
     if (deferredPrompt) {
       deferredPrompt.prompt();
       try {
@@ -772,10 +778,8 @@ document.getElementById("btn-invia-post")?.addEventListener("click", inviaPost);
       return;
     }
 
-    // Fallback istruzioni per Safari iOS o browser senza prompt automatico
-    mostraEsito(en
-      ? "To install the app on iPhone/iPad: tap Share (⬆️) in Safari and select 'Add to Home Screen'."
-      : "Per installare l'app su iPhone/iPad: tocca Condividi (⬆️) nella barra di Safari e scegli «Aggiungi alla schermata Home».");
+    // Su iOS (Safari / Chrome iOS) o browser senza prompt nativo apre la guida visiva
+    apriModaleIos();
   }
 
   closeBtn?.addEventListener("click", nascondiBanner);
@@ -785,46 +789,33 @@ document.getElementById("btn-invia-post")?.addEventListener("click", inviaPost);
     avviaInstallazione();
   });
 
-  // Android / Chromium
+  iosModalClose?.addEventListener("click", chiudiModaleIos);
+  iosModalOk?.addEventListener("click", chiudiModaleIos);
+  iosModal?.addEventListener("click", (e) => {
+    if (e.target === iosModal) chiudiModaleIos();
+  });
+
+  // Android / Chromium mobile
   window.addEventListener("beforeinstallprompt", (e) => {
     e.preventDefault();
     deferredPrompt = e;
-
-    // La voce nel Menu laterale resta sempre disponibile finché non si installa
     drawerInstallBtn?.classList.remove("hidden");
 
-    if (!isMobileViewport || closedThisSession || !banner) return;
-    const en = linguaCorrente() === "en";
-    if (titleEl) titleEl.textContent = en ? "Install Parghelia App" : "Installa l'app di Parghelia";
-    if (descEl) {
-      descEl.textContent = en
-        ? "Quick access to news, map and reports on your phone."
-        : "Accesso rapido a notizie, mappa e segnalazioni dal tuo smartphone.";
+    if (isMobileViewport && !closedThisSession && banner) {
+      banner.classList.remove("hidden");
     }
-    if (installBtn) {
-      installBtn.textContent = en ? "Install" : "Installa";
-      installBtn.classList.remove("hidden");
-    }
-    banner.classList.remove("hidden");
   });
 
   window.addEventListener("appinstalled", () => {
     nascondiBanner();
     drawerInstallBtn?.classList.add("hidden");
+    chiudiModaleIos();
   });
 
-  // iPhone / iPad Safari
-  if (isIos && isSafari && isMobileViewport) {
+  // iPhone / iPad (Safari e browser iOS)
+  if (isIos && isMobileViewport) {
     drawerInstallBtn?.classList.remove("hidden");
     if (!closedThisSession && banner) {
-      const en = linguaCorrente() === "en";
-      if (titleEl) titleEl.textContent = en ? "Add to Home Screen" : "Aggiungi alla schermata Home";
-      if (descEl) {
-        descEl.textContent = en
-          ? "Tap Share (⬆️) in Safari and select 'Add to Home Screen'."
-          : "Tocca Condividi (⬆️) su Safari e scegli «Aggiungi alla schermata Home».";
-      }
-      installBtn?.classList.add("hidden");
       banner.classList.remove("hidden");
     }
   }
