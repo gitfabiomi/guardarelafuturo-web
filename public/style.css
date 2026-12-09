@@ -244,7 +244,7 @@ header p {
 .side-drawer-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 40;
+  z-index: 50;
   background: rgba(15, 23, 42, 0.38);
 }
 
@@ -252,15 +252,18 @@ header p {
   position: fixed;
   top: 0;
   right: 0;
-  z-index: 45;
+  bottom: 0;
+  z-index: 55;
   width: 280px;
   max-width: 86vw;
-  height: 100vh;
+  height: 100dvh;
+  max-height: 100dvh;
   background: #ffffff;
   border-left: 3px solid var(--accent);
   box-shadow: -8px 0 28px rgba(15, 23, 42, 0.16);
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 
 .side-drawer[hidden] {
@@ -276,6 +279,7 @@ header p {
   justify-content: space-between;
   font-size: 0.95rem;
   font-weight: 700;
+  flex-shrink: 0;
 }
 
 .side-drawer-close {
@@ -705,7 +709,7 @@ textarea:focus {
   position: fixed;
   right: 18px;
   bottom: 18px;
-  z-index: 50;
+  z-index: 48;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -1182,7 +1186,7 @@ body.admin-portal {
   cursor: wait;
 }
 
-/* Modale guidata installazione iOS */
+/* Modale guidata installazione iOS / Android */
 .pwa-modal-backdrop {
   position: fixed;
   inset: 0;
@@ -1296,6 +1300,14 @@ body.admin-portal {
     padding-bottom: calc(116px + env(safe-area-inset-bottom, 0px));
   }
 
+  header {
+    padding-top: calc(12px + env(safe-area-inset-top, 0px));
+  }
+
+  .side-drawer-head {
+    padding-top: calc(14px + env(safe-area-inset-top, 0px));
+  }
+
   /* Nasconde su mobile la barra bianca superiore e i pulsanti IT/EN + Area riservata dell'header */
   .nav-strip,
   .header-actions-desktop {
@@ -1306,24 +1318,41 @@ body.admin-portal {
     margin: 12px 0;
   }
 
-  /* Mostra i controlli lingua e Area riservata in fondo al menu laterale */
+  /* Controlli lingua e Area riservata ben visibili in fondo al menu laterale */
   .side-drawer-footer.mobile-only-controls {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
+    flex-direction: column;
+    align-items: stretch;
     gap: 10px;
-    padding: 14px 12px calc(14px + env(safe-area-inset-bottom, 0px));
-    background: var(--primary);
-    border-top: 3px solid var(--accent);
-  }
-
-  .drawer-language-switch {
+    padding: 14px 12px calc(18px + env(safe-area-inset-bottom, 0px));
+    background: var(--surface-muted);
+    border-top: 2px solid var(--border-strong);
     flex-shrink: 0;
   }
 
-  .drawer-area-btn {
-    flex: 1;
+  .drawer-language-switch {
+    display: flex;
+    width: 100%;
     justify-content: center;
+    background: var(--primary);
+    border-color: var(--primary);
+    padding: 4px;
+  }
+
+  .drawer-language-switch .language-btn {
+    flex: 1;
+    padding: 7px 10px;
+    font-size: 0.85rem;
+  }
+
+  .drawer-area-btn {
+    width: 100%;
+    justify-content: center;
+    background: var(--primary);
+    color: #ffffff;
+    border: 1.5px solid var(--primary);
+    padding: 10px 12px;
+    font-size: 0.88rem;
   }
 
   .pwa-install-banner {
@@ -1460,11 +1489,5 @@ body.admin-portal {
 
   .gaf-chat-panel {
     max-height: calc(100vh - 160px);
-  }
-}
-
-@media all and (display-mode: standalone) {
-  header {
-    padding-top: calc(12px + env(safe-area-inset-top, 0px));
   }
 }
