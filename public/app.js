@@ -92,18 +92,6 @@ const SCHEDE_SCOPRI = {
       "Diritto di interrogazione e accesso agli atti amministrativi."
     ],
     domandaChat: "Quali sono le regole principali su Consiglio Comunale e accesso agli atti a Parghelia?"
-  },
-  bilancio: {
-    badge: "Bilancio comunale",
-    titolo: "Bilancio e variazioni: capire come cambiano le risorse del Comune",
-    descrizione: "Uno spazio di approfondimento dedicato alla lettura dei documenti finanziari del Comune di Parghelia. Sarà possibile consultare il bilancio di previsione, seguire le variazioni approvate e confrontare gli stanziamenti iniziali con quelli aggiornati, collegando ogni informazione ai relativi atti ufficiali.",
-    punti: [
-      "Bilancio di previsione e principali voci di entrata e di spesa.",
-      "Variazioni di bilancio: importi, capitoli interessati e modifiche agli stanziamenti.",
-      "Confronto tra previsioni iniziali, previsioni aggiornate e dati del rendiconto.",
-      "Documenti e deliberazioni per verificare l'origine dei dati e le decisioni adottate."
-    ],
-    domandaChat: "Spiegami il bilancio comunale di Parghelia e le variazioni di bilancio, distinguendo i dati contabili dagli atti e indicando le fonti disponibili."
   }
 };
 
