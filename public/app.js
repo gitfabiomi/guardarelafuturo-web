@@ -12,6 +12,10 @@ function applicaLingua(lang, salva = true) {
   });
   const chatToggle = document.getElementById("gaf-chat-toggle");
   if (chatToggle) chatToggle.textContent = diz.chatToggle;
+  const chatWelcome = document.getElementById("chat-welcome");
+  if (chatWelcome) {
+    chatWelcome.textContent = lingua === "en" ? "Hello! How can I help you?" : "Ciao! Come posso aiutarti?";
+  }
   document.querySelectorAll("[data-i18n-placeholder]").forEach(el => {
     const key = el.dataset.i18nPlaceholder;
     if (diz[key] !== undefined) el.placeholder = diz[key];
