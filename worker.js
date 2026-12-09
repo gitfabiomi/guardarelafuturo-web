@@ -1750,6 +1750,8 @@ async function handleAdminPost(request, env) {
 // ==========================================
 function isPercorsoRiservato(pathname) {
   return (
+    pathname === "/admin.html" ||
+    pathname === "/admin.js" ||
     pathname === "/api/admin" ||
     pathname === "/api/login" ||
     pathname === "/api/logout" ||
@@ -1763,12 +1765,19 @@ function aggiungiHeaderSicurezza(response, pathname, requestUrl) {
   res.headers.set("X-Content-Type-Options", "nosniff");
   res.headers.set("X-Frame-Options", "SAMEORIGIN");
   res.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
-  res.headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  res.headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=(self)");
   if (requestUrl && requestUrl.startsWith("https://")) {
     res.headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
   }
   if (isPercorsoRiservato(pathname)) {
     res.headers.set("Cache-Control", "no-store, private");
+  } else if (pathname === "/service-worker.js") {
+    res.headers.set("Content-Type", "application/javascript; charset=utf-8");
+    res.headers.set("Cache-Control", "no-store, no-cache, must-revalidate");
+    res.headers.set("Service-Worker-Allowed", "/");
+  } else if (pathname === "/manifest.webmanifest") {
+    res.headers.set("Content-Type", "application/manifest+json; charset=utf-8");
+    res.headers.set("Cache-Control", "public, max-age=3600");
   }
   res.headers.set(
     "Content-Security-Policy",
@@ -1779,6 +1788,8 @@ function aggiungiHeaderSicurezza(response, pathname, requestUrl) {
       "img-src 'self' data: blob: https://*.fbcdn.net https://*.facebook.com https://*.tile.openstreetmap.org https://unpkg.com",
       "frame-src 'self' https://challenges.cloudflare.com https://www.facebook.com https://web.facebook.com",
       "connect-src 'self' https://challenges.cloudflare.com https://www.facebook.com https://connect.facebook.net https://*.tile.openstreetmap.org",
+      "manifest-src 'self'",
+      "worker-src 'self'",
       "object-src 'none'",
       "base-uri 'self'",
       "form-action 'self'"
