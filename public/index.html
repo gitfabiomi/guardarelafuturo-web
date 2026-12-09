@@ -29,7 +29,7 @@
             <p>Parghelia – Notizie, territorio e partecipazione</p>
           </div>
         </div>
-        <div class="header-actions">
+        <div class="header-actions header-actions-desktop">
           <div class="language-switch" role="group" aria-label="Language">
             <button type="button" class="language-btn active" data-language="it" aria-pressed="true">IT</button>
             <button type="button" class="language-btn" data-language="en" aria-pressed="false">EN</button>
@@ -81,8 +81,17 @@
       <button type="button" class="drawer-item" data-sezione="attivita" data-i18n="councilActivity">Attività consiliare</button>
       <button type="button" class="drawer-item" data-sezione="scopri" data-i18n="discover">Scopri Parghelia</button>
       <button type="button" class="drawer-item" data-sezione="piazza" data-i18n="privateReports">Segnalazioni riservate</button>
-      <button type="button" id="drawer-chat-btn" class="drawer-item" data-i18n="aiAssistant">Assistente AI</button>
+      <button type="button" id="drawer-install-btn" class="drawer-item hidden" data-i18n="installApp">📲 Installa App</button>
     </nav>
+
+    <!-- CONTROLLI LINGUA E AREA RISERVATA NEL DRAWER (VISIBILI SU MOBILE) -->
+    <div class="side-drawer-footer mobile-only-controls">
+      <div class="language-switch drawer-language-switch" role="group" aria-label="Language">
+        <button type="button" class="language-btn active" data-language="it" aria-pressed="true">IT</button>
+        <button type="button" class="language-btn" data-language="en" aria-pressed="false">EN</button>
+      </div>
+      <a href="/admin.html" id="btn-area-riservata-drawer" class="btn-area-riservata drawer-area-btn" data-i18n="reserved">Area riservata</a>
+    </div>
   </aside>
 
   <main id="main-container" class="home-main">
@@ -185,23 +194,23 @@
     </footer>
   </main>
 
-  <!-- BARRA DI NAVIGAZIONE INFERIORE MOBILE-FIRST (PWA) -->
+  <!-- BARRA DI NAVIGAZIONE INFERIORE MOBILE-FIRST (PWA): Notizie, Segnala, Mappa, Menu -->
   <nav id="gaf-bottom-nav" class="gaf-bottom-nav" aria-label="Navigazione rapida">
     <button type="button" class="bottom-nav-item active" data-sezione="notizie" aria-current="page">
       <span class="bottom-nav-icon" aria-hidden="true">📰</span>
       <span class="bottom-nav-label" data-i18n="navNews">Notizie</span>
     </button>
+    <button type="button" class="bottom-nav-item" data-sezione="piazza">
+      <span class="bottom-nav-icon" aria-hidden="true">📩</span>
+      <span class="bottom-nav-label" data-i18n="navReport">Segnala</span>
+    </button>
     <button type="button" class="bottom-nav-item" data-sezione="scopri">
       <span class="bottom-nav-icon" aria-hidden="true">🗺️</span>
       <span class="bottom-nav-label" data-i18n="navMap">Mappa</span>
     </button>
-    <button type="button" class="bottom-nav-item" data-sezione="storia">
-      <span class="bottom-nav-icon" aria-hidden="true">🏛️</span>
-      <span class="bottom-nav-label" data-i18n="navHistoryActs">Storia / Atti</span>
-    </button>
-    <button type="button" class="bottom-nav-item" data-sezione="piazza">
-      <span class="bottom-nav-icon" aria-hidden="true">📩</span>
-      <span class="bottom-nav-label" data-i18n="navReport">Segnala</span>
+    <button type="button" id="bottom-nav-menu-btn" class="bottom-nav-item" aria-expanded="false" aria-controls="gaf-side-drawer">
+      <span class="bottom-nav-icon" aria-hidden="true">☰</span>
+      <span class="bottom-nav-label" data-i18n="menu">Menu</span>
     </button>
   </nav>
 
