@@ -2,8 +2,18 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Parghelia – Notizie, territorio e partecipazione</title>
+
+  <!-- PWA & iOS Safari -->
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <meta name="theme-color" content="#1b2f5c" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Guardare al Futuro" />
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+
   <link rel="stylesheet" href="/style.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
   <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
@@ -29,10 +39,6 @@
       </div>
     </header>
 
-    <div class="maintenance-banner" data-i18n="maintenance">
-      ⚠️ <strong>Sito in manutenzione:</strong> il portale è in fase di allestimento e non è ancora disponibile in tutte le sue funzionalità.
-    </div>
-
     <div class="nav-strip">
       <div class="nav-strip-inner">
         <div class="nav-left">
@@ -44,6 +50,21 @@
           <span data-i18n="menu">Menu</span>
         </button>
       </div>
+    </div>
+  </div>
+
+  <!-- BANNER DISCRETO INSTALLAZIONE PWA (ANDROID & iOS) -->
+  <div id="pwa-install-banner" class="pwa-install-banner hidden" role="region" aria-label="Installa applicazione">
+    <div class="pwa-install-content">
+      <img src="/icons/icon-192.png" alt="" class="pwa-install-icon" />
+      <div class="pwa-install-text">
+        <strong id="pwa-install-title">Installa l'app di Parghelia</strong>
+        <span id="pwa-install-desc">Accesso rapido a notizie, mappa e segnalazioni dal tuo smartphone.</span>
+      </div>
+    </div>
+    <div class="pwa-install-actions">
+      <button type="button" id="pwa-install-btn" class="pwa-install-action-btn">Installa</button>
+      <button type="button" id="pwa-install-close" class="pwa-install-close-btn" aria-label="Chiudi avviso">✕</button>
     </div>
   </div>
 
@@ -109,8 +130,16 @@
     <!-- SEZIONE 3: SCOPRI PARGHELIA (MAPPA INTERATTIVA) -->
     <section id="sez-mappa" class="hidden">
       <div class="card mappa-card">
-        <span class="scopri-badge" data-i18n="mapBadge">Mappa interattiva · OpenStreetMap</span>
-        <h2 data-i18n="discover">Scopri Parghelia</h2>
+        <div class="mappa-header-row">
+          <div>
+            <span class="scopri-badge" data-i18n="mapBadge">Mappa interattiva · OpenStreetMap</span>
+            <h2 data-i18n="discover">Scopri Parghelia</h2>
+          </div>
+          <button type="button" id="btn-mia-posizione" class="btn-geolocate" aria-label="Mostra la mia posizione sulla mappa">
+            <span aria-hidden="true">📍</span>
+            <span id="btn-mia-posizione-label" data-i18n="myLocation">La mia posizione</span>
+          </button>
+        </div>
         <p class="meta" data-i18n="mapHelp">Tocca un filtro o un segnaposto sulla mappa per aprire la scheda del luogo e avviare le indicazioni su Google Maps.</p>
 
         <div id="mappa-filtri" class="mappa-filtri" role="group" aria-label="Filtra luoghi per categoria">
@@ -155,6 +184,26 @@
       <p id="site-footer-text" data-i18n="footer">Guardare al Futuro – Gruppo Consiliare Comune di Parghelia</p>
     </footer>
   </main>
+
+  <!-- BARRA DI NAVIGAZIONE INFERIORE MOBILE-FIRST (PWA) -->
+  <nav id="gaf-bottom-nav" class="gaf-bottom-nav" aria-label="Navigazione rapida">
+    <button type="button" class="bottom-nav-item active" data-sezione="notizie" aria-current="page">
+      <span class="bottom-nav-icon" aria-hidden="true">📰</span>
+      <span class="bottom-nav-label" data-i18n="navNews">Notizie</span>
+    </button>
+    <button type="button" class="bottom-nav-item" data-sezione="scopri">
+      <span class="bottom-nav-icon" aria-hidden="true">🗺️</span>
+      <span class="bottom-nav-label" data-i18n="navMap">Mappa</span>
+    </button>
+    <button type="button" class="bottom-nav-item" data-sezione="storia">
+      <span class="bottom-nav-icon" aria-hidden="true">🏛️</span>
+      <span class="bottom-nav-label" data-i18n="navHistoryActs">Storia / Atti</span>
+    </button>
+    <button type="button" class="bottom-nav-item" data-sezione="piazza">
+      <span class="bottom-nav-icon" aria-hidden="true">📩</span>
+      <span class="bottom-nav-label" data-i18n="navReport">Segnala</span>
+    </button>
+  </nav>
 
   <!-- WIDGET CHAT FLOTTANTE IN BASSO A DESTRA -->
   <div id="gaf-chat-widget" class="gaf-chat-widget">
