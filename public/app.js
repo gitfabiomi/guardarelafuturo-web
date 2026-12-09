@@ -97,6 +97,17 @@ const SCHEDE_SCOPRI = {
       "Diritto di interrogazione e accesso agli atti amministrativi."
     ],
     domandaChat: "Quali sono le regole principali su Consiglio Comunale e accesso agli atti a Parghelia?"
+  },
+  bilancio: {
+    badge: "Osservatorio finanziario",
+    titolo: "Bilancio di previsione, rendiconti e variazioni di bilancio",
+    descrizione: "Spazio dedicato all'analisi delle scelte finanziarie del Comune di Parghelia: stanziamenti, variazioni, missioni/programmi/capitoli, impegni, pagamenti e deliberazioni collegate.",
+    punti: [
+      "Confronto tra bilanci di previsione, rendiconti e variazioni di bilancio.",
+      "Evidenziazione delle variazioni più rilevanti per missione, programma e capitolo.",
+      "Collegamento a numeri, spiegazione sintetica e atti/deliberazioni di riferimento."
+    ],
+    domandaChat: "Quali variazioni di bilancio, impegni o scelte finanziarie risultano nell'archivio sul Comune di Parghelia?"
   }
 };
 
