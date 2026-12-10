@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#1b2f5c" />
+  <title>Notizie – Area riservata</title>
+  <link rel="stylesheet" href="/style.css" />
+  <link rel="stylesheet" href="/areariservata/area.css" />
+</head>
+<body class="area">
+  <header class="area-bar" id="area-bar"></header>
+  <main class="area-main">
+    <h1 class="sr-only">Notizie</h1>
+    <div class="cols">
+      <section class="card sticky" aria-labelledby="not-form-titolo">
+        <h2 id="not-form-titolo">Pubblica nuova notizia</h2>
+        <select id="not-cat" aria-label="Categoria">
+          <option value="Comunicato">Comunicato</option>
+          <option value="Consiglio Comunale">Consiglio Comunale</option>
+          <option value="Servizi e Avvisi">Servizi e Avvisi</option>
+        </select>
+        <input type="text" id="not-titolo" placeholder="Titolo notizia" maxlength="150" />
+        <textarea id="not-testo" rows="6" placeholder="Testo della notizia..." maxlength="5000"></textarea>
+        <label class="checkbox-label"><input type="checkbox" id="not-comm" checked /> Abilita commenti dei cittadini</label>
+        <button type="button" id="btn-pubblica-notizia" class="btn">Pubblica notizia</button>
+      </section>
+      <section aria-labelledby="not-lista-titolo">
+        <h2 id="not-lista-titolo" style="margin:4px 2px 8px;">Gestione notizie</h2>
+        <div id="lista-notizie"></div>
+      </section>
+    </div>
+  </main>
+  <script src="/areariservata/area.js"></script>
+  <script src="/areariservata/notizie.js"></script>
+</body>
+</html>

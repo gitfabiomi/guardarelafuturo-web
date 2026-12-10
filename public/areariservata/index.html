@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#1b2f5c" />
+  <title>Area riservata – Guardare al Futuro</title>
+  <link rel="stylesheet" href="/style.css" />
+  <link rel="stylesheet" href="/areariservata/area.css" />
+</head>
+<body class="area">
+  <header class="area-bar" id="area-bar"></header>
+  <main class="area-main">
+    <h1 class="sr-only">Area riservata</h1>
+
+    <section id="login-box" class="card login-card hidden">
+      <h2>Accesso Amministratori</h2>
+      <p class="meta-line">Inserisci credenziali e codice Google Authenticator.</p>
+      <form id="local-login-form">
+        <input type="text" id="login-user" placeholder="Nome utente" autocomplete="username" required />
+        <input type="password" id="login-pass" placeholder="Password" autocomplete="current-password" required />
+        <input type="text" id="login-totp" class="totp-input" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="000000" autocomplete="one-time-code" required />
+        <button type="submit" class="btn" id="btn-login">Accedi</button>
+      </form>
+      <div id="login-errore" class="ai-note ai-note-bloccato hidden"></div>
+      <div class="gdpr-note"><strong>Super amministratore:</strong> accesso disponibile anche tramite account GitHub autorizzato.</div>
+      <a href="/api/auth" class="btn btn-sec btn-inline">Accedi con GitHub</a>
+    </section>
+
+    <div id="area-home" class="home-grid hidden">
+      <section class="card" aria-labelledby="notif-titolo">
+        <div class="notif-head">
+          <h2 id="notif-titolo">🔔 Notifiche</h2>
+          <span id="notif-totale" class="notif-tot hidden">0</span>
+          <button type="button" class="btn-icona" id="btn-aggiorna" aria-label="Aggiorna notifiche">↻ Aggiorna</button>
+        </div>
+        <div class="chips" id="notif-chips"></div>
+        <div id="notif-lista"></div>
+        <div class="agg-ora" id="notif-ora"></div>
+      </section>
+
+      <nav class="tiles" aria-label="Sezioni dell'area riservata">
+        <a class="tile" href="/areariservata/segnalazioni.html">
+          <span class="tile-bdg hidden" id="bdg-segn">0</span>
+          <span class="tile-ico">📥</span>
+          <span class="tile-name">Segnalazioni</span>
+          <span class="tile-sub" id="sub-segn">Riservate e commenti</span>
+        </a>
+        <a class="tile" href="/areariservata/notizie.html">
+          <span class="tile-ico">📰</span>
+          <span class="tile-name">Notizie</span>
+          <span class="tile-sub" id="sub-not">Pubblica e gestisci</span>
+        </a>
+        <a class="tile" href="/areariservata/luoghi.html">
+          <span class="tile-ico">📍</span>
+          <span class="tile-name">Luoghi</span>
+          <span class="tile-sub" id="sub-luo">Mappa Scopri Parghelia</span>
+        </a>
+        <a class="tile" href="/areariservata/documentazione.html">
+          <span class="tile-ico">🗂️</span>
+          <span class="tile-name">Documentazione</span>
+          <span class="tile-sub">Archivio documenti</span>
+        </a>
+        <a class="tile tile-soon" href="/areariservata/database.html">
+          <span class="tile-ico">🗄️</span>
+          <span class="tile-name">Database</span>
+          <span class="tile-sub">Integrazione · in arrivo</span>
+        </a>
+      </nav>
+    </div>
+  </main>
+  <script src="/areariservata/area.js"></script>
+  <script src="/areariservata/home.js"></script>
+</body>
+</html>
