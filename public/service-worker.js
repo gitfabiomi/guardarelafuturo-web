@@ -1,5 +1,5 @@
 
-const CACHE_VERSION = "gf-parghelia-v3";
+const CACHE_VERSION = "gf-parghelia-v4";
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const DATA_CACHE = `${CACHE_VERSION}-data`;
 
@@ -20,6 +20,7 @@ const APP_SHELL = [
 ];
 
 const NEVER_CACHE_PREFIXES = [
+  "/areariservata",
   "/admin.html",
   "/admin.js",
   "/api/admin",
