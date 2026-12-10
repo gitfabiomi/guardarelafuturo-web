@@ -734,7 +734,7 @@ async function inviaNotificaTelegram(env, { categoria, titolo, esitoAi, haFoto, 
     `<b>Allegato foto:</b> ${haFoto ? "Sì (visibile in dashboard)" : "No"}`,
     `<b>Esito AI:</b> ${escapeHtmlTelegram(String(esitoAi || "").slice(0, 180))}`,
     "",
-    `👉 <a href="${escapeHtmlTelegram(originUrl)}/admin.html">Apri Dashboard Consiglieri</a>`
+    `👉 <a href="${escapeHtmlTelegram(originUrl)}/areariservata/segnalazioni.html#nuove">Apri Area riservata</a>`
   ];
 
   try {
@@ -1465,7 +1465,7 @@ async function handleAuthGet(request, env) {
 
   const sessionCookie = await creaCookieSessione(username, "superadmin", env);
   const clearStateCookie = "oauth_state=; Path=/api/auth; HttpOnly; Secure; SameSite=Lax; Max-Age=0";
-  const headers = new Headers({ Location: `${url.origin}/admin.html` });
+  const headers = new Headers({ Location: `${url.origin}/areariservata/` });
   headers.append("Set-Cookie", sessionCookie);
   headers.append("Set-Cookie", clearStateCookie);
 
