@@ -1750,6 +1750,8 @@ async function handleAdminPost(request, env) {
 // ==========================================
 function isPercorsoRiservato(pathname) {
   return (
+    pathname === "/areariservata" ||
+    pathname.startsWith("/areariservata/") ||
     pathname === "/admin.html" ||
     pathname === "/admin.js" ||
     pathname === "/api/admin" ||
