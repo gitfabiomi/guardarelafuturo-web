@@ -135,7 +135,7 @@ document.getElementById("home-open-history")?.addEventListener("click", () => mo
 const SCHEDE_APPROFONDIMENTO = {
   storia: {
     titolo: "Storia di Parghelia e ricostruzione (1905–1926)",
-    testo: "Dal borgo marinara e mercantile dell'Ottocento al terremoto dell'8 settembre 1905, fino alla ricostruzione del nuovo abitato completata negli anni Venti. Consulta l'archivio tramite la chat in basso a destra per domande su date, rioni storici e documenti d'epoca."
+    testo: "Dal borgo marinaro e mercantile dell'Ottocento al terremoto dell'8 settembre 1905, fino alla ricostruzione del nuovo abitato completata negli anni Venti. Consulta l'archivio tramite la chat in basso a destra per domande su date, rioni storici e documenti d'epoca."
   },
   territorio: {
     titolo: "Territorio, costa e Scittarei",
@@ -325,7 +325,7 @@ document.getElementById("btn-invia-post")?.addEventListener("click", async () =>
 });
 
 // ==========================================
-// CAMBIO LINGUA + PWA SERVICE WORKER
+// CAMBIO LINGUA + PWA SERVICE WORKER + INSTALL BANNER
 // ==========================================
 document.querySelectorAll(".language-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
@@ -343,12 +343,68 @@ document.querySelectorAll(".language-btn").forEach((btn) => {
   });
 });
 
+let deferredInstallPrompt = null;
+const pwaBanner = document.getElementById("pwa-install-banner");
+const pwaInstallBtn = document.getElementById("pwa-install-btn");
+const pwaCloseBtn = document.getElementById("pwa-install-close");
+const drawerInstallBtn = document.getElementById("drawer-install-btn");
+const iosModal = document.getElementById("pwa-ios-modal");
+const iosModalClose = document.getElementById("pwa-ios-modal-close");
+const iosModalOk = document.getElementById("pwa-ios-modal-ok");
+
+const isIosSafari = /iphone|ipad|ipod/i.test(navigator.userAgent) && !window.MSStream;
+const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+
+if (!isStandalone && isIosSafari) {
+  drawerInstallBtn?.classList.remove("hidden");
+  if (!localStorage.getItem("gaf_pwa_dismissed")) {
+    pwaBanner?.classList.remove("hidden");
+  }
+}
+
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  if (!isStandalone) {
+    drawerInstallBtn?.classList.remove("hidden");
+    if (!localStorage.getItem("gaf_pwa_dismissed")) {
+      pwaBanner?.classList.remove("hidden");
+    }
+  }
+});
+
+async function avviaInstallazionePwa() {
+  if (deferredInstallPrompt) {
+    deferredInstallPrompt.prompt();
+    await deferredInstallPrompt.userChoice.catch(() => null);
+    deferredInstallPrompt = null;
+    pwaBanner?.classList.add("hidden");
+  } else if (isIosSafari) {
+    iosModal?.classList.remove("hidden");
+  }
+}
+
+pwaInstallBtn?.addEventListener("click", avviaInstallazionePwa);
+drawerInstallBtn?.addEventListener("click", () => {
+  chiudiMenuLaterale();
+  avviaInstallazionePwa();
+});
+
+pwaCloseBtn?.addEventListener("click", () => {
+  pwaBanner?.classList.add("hidden");
+  localStorage.setItem("gaf_pwa_dismissed", "1");
+});
+
+iosModalClose?.addEventListener("click", () => iosModal?.classList.add("hidden"));
+iosModalOk?.addEventListener("click", () => iosModal?.classList.add("hidden"));
+
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("/service-worker.js").catch(() => null);
   });
 }
 
+// public/app.js — parte finale: WIDGET CHAT FLOTTANTE IN BASSO A DESTRA
 // ==========================================
 // WIDGET CHAT FLOTTANTE IN BASSO A DESTRA
 // ==========================================
