@@ -11,6 +11,23 @@
   if (!toggleBtn || !panel || !form || !input || !messagesBox) return;
 
   const history = [];
+  let ultimaDomandaSostanziale = "";
+  let ultimaRispostaBot = "";
+
+  function isConfermaOApprofondimento(testo) {
+    const pulito = String(testo || "")
+      .toLowerCase()
+      .replace(/[!?.…,;:]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    return /^(s[iì]|ok|va bene|certo|volontieri|approfondisci|approfondiamo|continua|avanti|dimmi di pi[uù]|spiega meglio|pi[uù] dettagli|altri dettagli|yes|more|more details|tell me more|go on|continue)(\s+(grazie|approfondisci|continua|dimmi|volontieri))?$/.test(pulito);
+  }
+
+  function rimuoviInvitoFinale(testo) {
+    return String(testo || "")
+      .replace(/\n*\s*(Vuoi che approfondisca[^?\n]*\?|Would you like more details[^?\n]*\?)\s*$/i, "")
+      .trim();
+  }
 
   function formatSafeText(text) {
     const escaped = escapeHtml(text);
@@ -39,7 +56,7 @@
     container.appendChild(btnJump);
   }
 
-  function aggiungiPulsanteApprofondisci(container, domandaOriginale, rispostaAttuale) {
+  function aggiungiPulsanteApprofondisci(container, domandaArgomento, rispostaAttuale) {
     const en = linguaCorrente() === "en";
     const btnMore = document.createElement("button");
     btnMore.type = "button";
@@ -49,9 +66,9 @@
       "display:inline-block; margin-top:8px; margin-right:6px; background:#eef2ff; color:#1b2f5c; border:1px solid #c7d2fe; border-radius:6px; padding:5px 10px; font-size:0.78rem; font-weight:600; cursor:pointer;";
     btnMore.addEventListener("click", () => {
       btnMore.remove();
-      inviaRichiestaChat(domandaOriginale, {
+      inviaRichiestaChat(domandaArgomento || ultimaDomandaSostanziale, {
         approfondisci: true,
-        previous_reply: rispostaAttuale
+        previous_reply: rimuoviInvitoFinale(rispostaAttuale)
       });
     });
     container.appendChild(btnMore);
@@ -75,11 +92,25 @@
 
   async function inviaRichiestaChat(text, opzioni = {}) {
     const en = linguaCorrente() === "en";
-    const isApprofondimento = Boolean(opzioni.approfondisci);
+    const testoPulito = String(text || "").trim();
+    const approfondimentoTestuale = !opzioni.approfondisci && isConfermaOApprofondimento(testoPulito);
+    const isApprofondimento = Boolean(opzioni.approfondisci) || approfondimentoTestuale;
+
+    if (!opzioni.approfondisci) {
+      appendMessage("user", testoPulito);
+    }
 
     if (!isApprofondimento) {
-      appendMessage("user", text);
+      ultimaDomandaSostanziale = testoPulito;
     }
+
+    const domandaDaInviare = isApprofondimento && ultimaDomandaSostanziale
+      ? ultimaDomandaSostanziale
+      : testoPulito;
+
+    const rispostaPrecedentePulita = rimuoviInvitoFinale(
+      opzioni.previous_reply || (isApprofondimento ? ultimaRispostaBot : "")
+    );
 
     const loadingEl = appendMessage(
       "bot",
@@ -93,10 +124,10 @@
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          message: text,
+          message: domandaDaInviare,
           history,
           approfondisci: isApprofondimento,
-          previous_reply: opzioni.previous_reply || ""
+          previous_reply: rispostaPrecedentePulita
         })
       });
       const data = await res.json();
@@ -106,16 +137,21 @@
       aggiungiPulsanteSegnalazioni(loadingEl);
 
       if (data?.ok && data?.mostraApprofondisci) {
-        aggiungiPulsanteApprofondisci(loadingEl, text, reply);
+        aggiungiPulsanteApprofondisci(loadingEl, domandaDaInviare, reply);
       }
 
       messagesBox.scrollTop = messagesBox.scrollHeight;
 
       if (data?.ok && data?.reply) {
+        const replyPerStorico = rimuoviInvitoFinale(reply);
+        ultimaRispostaBot = isApprofondimento && ultimaRispostaBot
+          ? `${ultimaRispostaBot}\n${replyPerStorico}`.slice(-1200)
+          : replyPerStorico;
+
         if (!isApprofondimento) {
-          history.push({ role: "user", content: text }, { role: "assistant", content: reply });
+          history.push({ role: "user", content: testoPulito }, { role: "assistant", content: replyPerStorico });
         } else {
-          history.push({ role: "assistant", content: reply });
+          history.push({ role: "assistant", content: replyPerStorico });
         }
         if (history.length > 8) history.splice(0, history.length - 8);
       }
