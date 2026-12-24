@@ -642,7 +642,7 @@ if ("serviceWorker" in navigator) {
 
   async function inviaRichiestaChat(text, opzioni = {}) {
     const en = linguaCorrente() === "en";
-    const testoPulito = String(text || "").trim();
+    const testoPulito = String(text || "").trim().slice(0, 350);
     const approfondimentoTestuale = !opzioni.approfondisci && isConfermaOApprofondimento(testoPulito);
     const isApprofondimento = Boolean(opzioni.approfondisci) || approfondimentoTestuale;
 
@@ -695,15 +695,15 @@ if ("serviceWorker" in navigator) {
       if (data?.ok && data?.reply) {
         const replyPerStorico = rimuoviInvitoFinale(reply);
         ultimaRispostaBot = isApprofondimento && ultimaRispostaBot
-          ? `${ultimaRispostaBot}\n${replyPerStorico}`.slice(-1200)
-          : replyPerStorico;
+          ? `${ultimaRispostaBot}\n${replyPerStorico}`.slice(-750)
+          : replyPerStorico.slice(0, 750);
 
         if (!isApprofondimento) {
-          history.push({ role: "user", content: testoPulito }, { role: "assistant", content: replyPerStorico });
+          history.push({ role: "user", content: testoPulito }, { role: "assistant", content: replyPerStorico.slice(0, 450) });
         } else {
-          history.push({ role: "assistant", content: replyPerStorico });
+          history.push({ role: "assistant", content: replyPerStorico.slice(0, 450) });
         }
-        if (history.length > 8) history.splice(0, history.length - 8);
+        if (history.length > 4) history.splice(0, history.length - 4);
       }
     } catch {
       loadingEl.textContent = en

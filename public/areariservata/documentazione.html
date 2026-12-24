@@ -5,21 +5,55 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="robots" content="noindex, nofollow" />
   <meta name="theme-color" content="#1b2f5c" />
-  <title>Documentazione – Area riservata</title>
+  <title>Documentazione AI – Area riservata</title>
   <link rel="stylesheet" href="/style.css" />
   <link rel="stylesheet" href="/areariservata/area.css" />
 </head>
-<body class="area" data-titolo="Documentazione">
+<body class="area">
   <header class="area-bar" id="area-bar"></header>
   <main class="area-main">
-    <h1 class="sr-only">Documentazione</h1>
-    <section class="card pagina-vuota">
-      <div class="grande">🗂️</div>
-      <h2>Documentazione</h2>
-      <div>Sezione in preparazione.</div>
-    </section>
+    <h1 class="sr-only">Gestione Knowledge Base AI</h1>
+    <div class="cols">
+      <section class="card sticky" aria-labelledby="kb-form-titolo">
+        <div class="form-titolo"><h2 id="kb-form-titolo">Nuovo chunk</h2></div>
+        <input type="hidden" id="kb-id" value="" />
+        <input type="text" id="kb-slug" placeholder="doc_slug (es. parghelia-bilancio-2026)" maxlength="120" />
+        <input type="text" id="kb-cat" list="kb-cat-list" placeholder="Categoria (es. Bilancio, Statuto, Rassegna stampa)" maxlength="80" />
+        <datalist id="kb-cat-list"></datalist>
+        <input type="text" id="kb-titolo" placeholder="Titolo del chunk" maxlength="200" />
+        <input type="text" id="kb-fonte" placeholder="Fonte (es. Il Vibonese, Delibera CC n. 4/2026)" maxlength="150" />
+        <input type="url" id="kb-url" placeholder="URL fonte (opzionale, solo http:// o https://)" maxlength="500" />
+        <input type="text" id="kb-keywords" placeholder="Parole chiave (separate da virgola)" maxlength="300" />
+        <textarea id="kb-contenuto" rows="7" placeholder="Contenuto indicizzato per la chat AI..." maxlength="12000"></textarea>
+        <label class="checkbox-label"><input type="checkbox" id="kb-vis" checked /> Visibile nella chat AI</label>
+        <div class="actions">
+          <button type="button" id="btn-salva-kb" class="btn btn-sm">Salva chunk</button>
+          <button type="button" id="btn-reset-kb" class="btn btn-sec btn-sm">Nuovo / Pulisci</button>
+        </div>
+      </section>
+      <section aria-labelledby="kb-lista-titolo">
+        <h2 id="kb-lista-titolo" style="margin:4px 2px 8px;">Archivio Knowledge Base <span id="kb-conta" class="meta-line"></span></h2>
+        <div style="display:grid; grid-template-columns:1fr auto auto; gap:8px; margin-bottom:10px;">
+          <input type="search" id="kb-cerca" class="cerca" style="margin-bottom:0;" placeholder="Cerca per titolo, slug, fonte, parole chiave o testo..." aria-label="Cerca chunk" />
+          <select id="kb-filtro-cat" aria-label="Filtra per categoria" style="width:auto; margin:0;">
+            <option value="tutte">Tutte le categorie</option>
+          </select>
+          <select id="kb-filtro-vis" aria-label="Filtra per visibilità" style="width:auto; margin:0;">
+            <option value="">Tutti</option>
+            <option value="1">Visibili</option>
+            <option value="0">Nascosti</option>
+          </select>
+        </div>
+        <div id="lista-kb"></div>
+        <div id="kb-paginazione" class="actions hidden" style="justify-content:space-between; align-items:center; margin-top:10px;">
+          <button type="button" id="btn-kb-prev" class="btn btn-sec btn-sm">← Precedente</button>
+          <span id="kb-pag-info" class="meta-line"></span>
+          <button type="button" id="btn-kb-next" class="btn btn-sec btn-sm">Successiva →</button>
+        </div>
+      </section>
+    </div>
   </main>
   <script src="/areariservata/area.js"></script>
-  <script src="/areariservata/vuota.js"></script>
+  <script src="/areariservata/documentazione.js"></script>
 </body>
 </html>
