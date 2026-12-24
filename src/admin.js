@@ -107,127 +107,173 @@ export async function handleAdminKbGet(request, url, env) {
   }
 }
 
-const SQL_IS_TECNICA =
-  "(LOWER(path) LIKE '%kb_chatbot%' OR LOWER(path) LIKE '%albo_parghelia_archivio/_indice%' OR LOWER(path) LIKE '%/_indice/%' OR LOWER(path) LIKE '%da_sistemare%')";
+function isCartellaTecnicaDrive(path, folder) {
+  const s = `${path || ""} ${folder || ""}`.toLowerCase();
+  return (
+    s.includes("kb_chatbot") ||
+    s.includes("albo_parghelia_archivio/_indice") ||
+    s.includes("/_indice/") ||
+    s.includes("da_sistemare")
+  );
+}
 
-const SQL_IS_CC =
-  "(LOWER(path) LIKE '%consiglio%' OR LOWER(name) LIKE '%c.c%' OR LOWER(name) LIKE '%c.cnr%' OR LOWER(name) LIKE '%deliberadic.c%' OR LOWER(name) LIKE '%delibera_cc%')";
-
-const SQL_IS_GC =
-  "(LOWER(path) LIKE '%giunta%' OR LOWER(name) LIKE '%g.c%' OR LOWER(name) LIKE '%g.m%' OR LOWER(name) LIKE '%deliberadig.%' OR LOWER(name) LIKE '%delibera_gc%' OR LOWER(name) LIKE '%delibera_gm%')";
-
-const SQL_IS_PEC =
-  "(LOWER(path) LIKE '%pec%' OR LOWER(path) LIKE '%legalmail%')";
-
-function sqlCondizioneMacro(macro) {
-  switch (macro) {
-    case "kb_servizio":
-      return SQL_IS_TECNICA;
-    case "delibere_cc":
-      return `(NOT ${SQL_IS_TECNICA} AND ${SQL_IS_CC})`;
-    case "delibere_gc":
-      return `(NOT ${SQL_IS_TECNICA} AND NOT ${SQL_IS_CC} AND ${SQL_IS_GC})`;
-    case "pec":
-      return `(NOT ${SQL_IS_TECNICA} AND NOT ${SQL_IS_CC} AND NOT ${SQL_IS_GC} AND ${SQL_IS_PEC})`;
-    case "fascicoli":
-      return `(NOT ${SQL_IS_TECNICA} AND NOT ${SQL_IS_CC} AND NOT ${SQL_IS_GC} AND NOT ${SQL_IS_PEC})`;
-    default:
-      // Vista pubblica/predefinita: esclude sempre le cartelle tecniche
-      return `NOT ${SQL_IS_TECNICA}`;
+function classificaMacroDrive(name, path, folder) {
+  if (isCartellaTecnicaDrive(path, folder)) return "kb_servizio";
+  const p = String(path || "").toLowerCase();
+  const n = String(name || "").toLowerCase();
+  if (p.includes("consiglio") || n.includes("c.c") || n.includes("c.cnr") || n.includes("deliberadic.c") || n.includes("delibera_cc")) {
+    return "delibere_cc";
   }
+  if (p.includes("giunta") || n.includes("g.c") || n.includes("g.m") || n.includes("deliberadig.") || n.includes("delibera_gc") || n.includes("delibera_gm")) {
+    return "delibere_gc";
+  }
+  if (p.includes("determin") || n.includes("determin")) {
+    return "determine";
+  }
+  if (p.includes("pec") || p.includes("legalmail")) {
+    return "pec";
+  }
+  return "fascicoli";
+}
+
+function estraiUfficioDrive(name, path) {
+  const s = `${path || ""} ${name || ""}`.toLowerCase();
+  if (/polizia\s*locale|vigilanz|comandante|cerbero|sanzion/.test(s)) return "Polizia Locale";
+  if (/finanziar|tribut|bilanci|ragioneri|economat|tari\b|imu\b|rendicont|revisor/.test(s)) return "Area Finanziaria";
+  if (/tecnic|ll\.?\s*pp|lavori\s*pubblic|urbanist|edilizi|manutenz|idric|fognar|ambiente|rifiut|demani|scia\b|pdc\b/.test(s)) return "Area Tecnica";
+  if (/amministrativ|anagraf|stato\s*civile|elettoral|protocoll|affari\s*generali|personale|concors/.test(s)) return "Area Amministrativa";
+  if (/sindac|segretari|consiglio|giunta/.test(s)) return "Sindaco / Segreteria";
+  return "Non indicato";
+}
+
+function estraiDataIsoDrive(name, path, modTime) {
+  const testo = `${name || ""} ${path || ""}`;
+  // Formato YYYY-MM-DD / YYYY_MM_DD
+  const mIso = testo.match(/\b(20[12]\d)[-_/](0[1-9]|1[0-2])[-_/](0[1-9]|[12]\d|3[01])\b/);
+  if (mIso) return `${mIso[1]}-${mIso[2]}-${mIso[3]}`;
+  // Formato DD-MM-YYYY / DD_MM_YYYY
+  const mIt = testo.match(/\b(0[1-9]|[12]\d|3[01])[-_/](0[1-9]|1[0-2])[-_/](20[12]\d)\b/);
+  if (mIt) return `${mIt[3]}-${mIt[2]}-${mIt[1]}`;
+  // Formato compatto DDMMYYYY (es. CC23_04122026)
+  const mComp = testo.match(/(?:^|\D)(0[1-9]|[12]\d|3[01])(0[1-9]|1[0-2])(20[12]\d)(?:\D|$)/);
+  if (mComp) return `${mComp[3]}-${mComp[2]}-${mComp[1]}`;
+  // Fallback su mod_time
+  if (modTime) {
+    const mMod = String(modTime).match(/^(20\d{2}-\d{2}-\d{2})/);
+    if (mMod) return mMod[1];
+  }
+  return "";
 }
 
 export async function handleAdminDriveGet(request, url, env) {
   const sessione = await verificaAdmin(request, env);
   if (!sessione) return Response.json({ ok: false, errore: "Non autorizzato" }, { status: 401 });
 
-  const q = String(url.searchParams.get("q") || "").trim().slice(0, 120);
+  const q = String(url.searchParams.get("q") || "").trim().toLowerCase().slice(0, 120);
   const folder = String(url.searchParams.get("folder") || "").trim().slice(0, 200);
   const macro = String(url.searchParams.get("macro") || "tutte").trim().toLowerCase();
+  const ufficio = String(url.searchParams.get("ufficio") || "").trim();
+  const dal = String(url.searchParams.get("dal") || "").trim();
+  const al = String(url.searchParams.get("al") || "").trim();
+  const dalValido = /^\d{4}-\d{2}-\d{2}$/.test(dal) ? dal : "";
+  const alValido = /^\d{4}-\d{2}-\d{2}$/.test(al) ? al : "";
   const includeJson = url.searchParams.get("includeJson") === "1";
   const pageRaw = Number(url.searchParams.get("page") || 1);
   const limitRaw = Number(url.searchParams.get("limit") || 50);
   const pageReq = Number.isInteger(pageRaw) && pageRaw >= 1 ? pageRaw : 1;
   const limit = Number.isInteger(limitRaw) && limitRaw >= 1 ? Math.min(limitRaw, 100) : 50;
 
-  const condizioni = [];
-  const params = [];
-
-  if (!includeJson) {
-    condizioni.push("name NOT LIKE '%_metadati.json'");
-  }
-  condizioni.push(sqlCondizioneMacro(macro));
-
-  if (q) {
-    const like = `%${q}%`;
-    condizioni.push("(name LIKE ? OR path LIKE ?)");
-    params.push(like, like);
-  }
-  if (folder && folder !== "tutte") {
-    condizioni.push("folder = ?");
-    params.push(folder);
-  }
-
-  const whereSql = condizioni.length ? `WHERE ${condizioni.join(" AND ")}` : "";
-  const whereBaseJson = includeJson ? "1=1" : "name NOT LIKE '%_metadati.json'";
+  const whereBaseJson = includeJson ? "" : "WHERE name NOT LIKE '%_metadati.json'";
 
   try {
-    const countRow = await env.DB.prepare(`SELECT COUNT(*) AS totale FROM drive_files ${whereSql}`)
-      .bind(...params)
-      .first();
-    const totale = Number(countRow?.totale || 0);
+    const allRes = await env.DB.prepare(
+      `SELECT id, name, path, folder, mime_type, size, mod_time, drive_url, updated_at
+       FROM drive_files ${whereBaseJson}`
+    ).all();
+
+    const tutti = Array.isArray(allRes?.results) ? allRes.results : [];
+    const macroCounts = {
+      tutte: 0,
+      delibere_cc: 0,
+      delibere_gc: 0,
+      determine: 0,
+      pec: 0,
+      fascicoli: 0,
+      kb_servizio: 0
+    };
+    const foldersSet = new Set();
+    const ufficiSet = new Set();
+    let ultimoAggiornamento = null;
+
+    const arricchiti = tutti.map((f) => {
+      if (f.updated_at && (!ultimoAggiornamento || f.updated_at > ultimoAggiornamento)) {
+        ultimoAggiornamento = f.updated_at;
+      }
+      const m = classificaMacroDrive(f.name, f.path, f.folder);
+      const u = estraiUfficioDrive(f.name, f.path);
+      const dataRif = estraiDataIsoDrive(f.name, f.path, f.mod_time);
+      macroCounts[m] += 1;
+      if (m !== "kb_servizio") {
+        macroCounts.tutte += 1;
+        if (macro !== "kb_servizio" && f.folder) foldersSet.add(f.folder);
+      } else if (macro === "kb_servizio" && f.folder) {
+        foldersSet.add(f.folder);
+      }
+      ufficiSet.add(u);
+      return { ...f, macro: m, ufficio: u, data_rif: dataRif };
+    });
+
+    const filtrati = arricchiti.filter((f) => {
+      if (macro === "kb_servizio") {
+        if (f.macro !== "kb_servizio") return false;
+      } else if (macro && macro !== "tutte") {
+        if (f.macro !== macro) return false;
+      } else {
+        if (f.macro === "kb_servizio") return false;
+      }
+      if (q) {
+        const hay = `${f.name || ""} ${f.path || ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      if (folder && folder !== "tutte" && f.folder !== folder) return false;
+      if (ufficio && ufficio !== "tutti" && f.ufficio !== ufficio) return false;
+      if (dalValido || alValido) {
+        if (!f.data_rif) return false;
+        if (dalValido && f.data_rif < dalValido) return false;
+        if (alValido && f.data_rif > alValido) return false;
+      }
+      return true;
+    });
+
+    filtrati.sort((a, b) => {
+      const da = a.data_rif || "";
+      const db = b.data_rif || "";
+      if (da !== db) return db.localeCompare(da);
+      return String(a.name || "").localeCompare(String(b.name || ""));
+    });
+
+    const totale = filtrati.length;
     const totalPages = Math.max(1, Math.ceil(totale / limit));
     const page = Math.min(pageReq, totalPages);
     const offset = (page - 1) * limit;
-
-    const rowsRes = await env.DB.prepare(
-      `SELECT id, name, path, folder, mime_type, size, mod_time, drive_url, updated_at
-       FROM drive_files ${whereSql}
-       ORDER BY mod_time DESC, name ASC
-       LIMIT ? OFFSET ?`
-    )
-      .bind(...params, limit, offset)
-      .all();
-
-    const foldersWhere = macro === "kb_servizio"
-      ? `WHERE ${whereBaseJson} AND ${SQL_IS_TECNICA}`
-      : `WHERE ${whereBaseJson} AND NOT ${SQL_IS_TECNICA}`;
-    const foldersRes = await env.DB.prepare(
-      `SELECT DISTINCT folder FROM drive_files ${foldersWhere} AND folder IS NOT NULL AND TRIM(folder) != '' ORDER BY folder ASC`
-    ).all();
-
-    const countsRow = await env.DB.prepare(
-      `SELECT
-         SUM(CASE WHEN NOT ${SQL_IS_TECNICA} THEN 1 ELSE 0 END) AS tutte,
-         SUM(CASE WHEN NOT ${SQL_IS_TECNICA} AND ${SQL_IS_CC} THEN 1 ELSE 0 END) AS delibere_cc,
-         SUM(CASE WHEN NOT ${SQL_IS_TECNICA} AND NOT ${SQL_IS_CC} AND ${SQL_IS_GC} THEN 1 ELSE 0 END) AS delibere_gc,
-         SUM(CASE WHEN NOT ${SQL_IS_TECNICA} AND NOT ${SQL_IS_CC} AND NOT ${SQL_IS_GC} AND ${SQL_IS_PEC} THEN 1 ELSE 0 END) AS pec,
-         SUM(CASE WHEN NOT ${SQL_IS_TECNICA} AND NOT ${SQL_IS_CC} AND NOT ${SQL_IS_GC} AND NOT ${SQL_IS_PEC} THEN 1 ELSE 0 END) AS fascicoli,
-         SUM(CASE WHEN ${SQL_IS_TECNICA} THEN 1 ELSE 0 END) AS kb_servizio
-       FROM drive_files
-       WHERE ${whereBaseJson}`
-    ).first();
-
-    const lastRow = await env.DB.prepare("SELECT MAX(updated_at) AS ultimo FROM drive_files").first();
+    const files = filtrati.slice(offset, offset + limit);
 
     return Response.json({
       ok: true,
-      files: rowsRes.results || [],
+      files,
       totale,
       page,
       limit,
       totalPages,
       macro,
-      macroCounts: {
-        tutte: Number(countsRow?.tutte || 0),
-        delibere_cc: Number(countsRow?.delibere_cc || 0),
-        delibere_gc: Number(countsRow?.delibere_gc || 0),
-        pec: Number(countsRow?.pec || 0),
-        fascicoli: Number(countsRow?.fascicoli || 0),
-        kb_servizio: Number(countsRow?.kb_servizio || 0)
-      },
-      folders: (foldersRes.results || []).map((r) => r.folder),
-      ultimoAggiornamento: lastRow?.ultimo || null
+      macroCounts,
+      folders: Array.from(foldersSet).sort((a, b) => a.localeCompare(b)),
+      uffici: Array.from(ufficiSet).sort((a, b) => {
+        if (a === "Non indicato") return 1;
+        if (b === "Non indicato") return -1;
+        return a.localeCompare(b);
+      }),
+      ultimoAggiornamento
     });
   } catch (err) {
     if (String(err?.message || "").includes("no such table")) {
@@ -239,8 +285,9 @@ export async function handleAdminDriveGet(request, url, env) {
         limit,
         totalPages: 1,
         macro,
-        macroCounts: { tutte: 0, delibere_cc: 0, delibere_gc: 0, pec: 0, fascicoli: 0, kb_servizio: 0 },
+        macroCounts: { tutte: 0, delibere_cc: 0, delibere_gc: 0, determine: 0, pec: 0, fascicoli: 0, kb_servizio: 0 },
         folders: [],
+        uffici: [],
         ultimoAggiornamento: null
       });
     }

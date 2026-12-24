@@ -13,10 +13,38 @@
     tutte: "Tutte",
     delibere_cc: "Delibere Consiglio",
     delibere_gc: "Delibere Giunta",
+    determine: "Determine",
     pec: "PEC/Legalmail",
     fascicoli: "Fascicoli/Altro",
     kb_servizio: "KB/Servizio"
   };
+
+  function formatDateInput(date) {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, "0");
+    const d = String(date.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+
+  function applicaPresetData(preset) {
+    const dalEl = el("drive-data-dal");
+    const alEl = el("drive-data-al");
+    if (!preset) {
+      dalEl.value = "";
+      alEl.value = "";
+      return;
+    }
+    const oggi = new Date();
+    const inizio = new Date(oggi);
+    if (preset === "24h") inizio.setDate(oggi.getDate() - 1);
+    else if (preset === "48h") inizio.setDate(oggi.getDate() - 2);
+    else if (preset === "7d") inizio.setDate(oggi.getDate() - 7);
+    else if (preset === "1m") inizio.setDate(oggi.getDate() - 30);
+    else if (preset === "6m") inizio.setDate(oggi.getDate() - 180);
+    else if (preset === "1y") inizio.setDate(oggi.getDate() - 365);
+    dalEl.value = formatDateInput(inizio);
+    alEl.value = formatDateInput(oggi);
+  }
 
   function isDriveUrlValido(rawUrl) {
     const val = String(rawUrl || "").trim();
@@ -62,12 +90,11 @@
   }
 
   function estraiAnno(f) {
-    const testo = `${f.folder || ""} ${f.name || ""} ${f.mod_time || ""}`;
+    const testo = `${f.data_rif || ""} ${f.folder || ""} ${f.name || ""} ${f.mod_time || ""}`;
     const m = testo.match(/\b(20[12]\d)\b/);
     return m ? m[1] : "";
   }
 
-  // Raggruppamento logico per atto (organo + numero + anno / registro) derivato dai record
   function estraiInfoAtto(f) {
     const name = String(f.name || "");
     const lower = name.toLowerCase();
@@ -78,21 +105,22 @@
     let organo = "";
     if (/c\.?\s*c\.?|consiglio|deliberadic\.c|delibera_cc/.test(lower)) organo = "C.C.";
     else if (/g\.?\s*c\.?|g\.?\s*m\.?|giunta|deliberadig\.|delibera_gc|delibera_gm/.test(lower)) organo = "G.C.";
+    else if (/determin/.test(lower)) organo = "Determina";
 
-    const mNumAnno = lower.match(/(?:nr|n|cc|gc|gm|delib)[^0-9]{0,5}(\d{1,4})[-_/\.](20\d{2})/);
+    const mNumAnno = lower.match(/(?:nr|n|cc|gc|gm|delib|determ)[^0-9]{0,5}(\d{1,4})[-_/\.](20\d{2})/);
     const numero = mNumAnno ? String(Number(mNumAnno[1])) : "";
     const anno = mNumAnno ? mNumAnno[2] : estraiAnno(f);
 
     if (registro) {
       const label = (organo && numero && anno)
-        ? `Delibera ${organo} n. ${numero}/${anno} · Reg. ${registro}`
+        ? `${organo === "Determina" ? "Determina" : `Delibera ${organo}`} n. ${numero}/${anno} · Reg. ${registro}`
         : `Atto · Registro ${registro}${anno ? ` (${anno})` : ""}`;
       return { key: `reg:${registro}`, label };
     }
     if (organo && numero && anno) {
       return {
         key: `atto:${organo}:${numero}:${anno}`,
-        label: `Delibera ${organo} n. ${numero}/${anno}`
+        label: `${organo === "Determina" ? "Determina" : `Delibera ${organo}`} n. ${numero}/${anno}`
       };
     }
     return null;
@@ -133,7 +161,7 @@
     const ico = iconaFile(f.mime_type, f.name);
     const tipo = tipoFileBreve(f.mime_type, f.name);
     const anno = estraiAnno(f);
-    const dataMod = f.mod_time ? Area.formatData(f.mod_time) : "—";
+    const dataDisplay = f.data_rif || (f.mod_time ? Area.formatData(f.mod_time) : "—");
     return `<div class="ev drive-row">
       <span class="ev-ico" aria-hidden="true">${ico}</span>
       <div class="ev-txt">
@@ -142,7 +170,8 @@
           <span class="drive-badge drive-badge-tipo">${esc(tipo)}</span>
           ${anno ? `<span class="drive-badge">${esc(anno)}</span>` : ""}
           <span class="drive-badge">${esc(formatBytes(f.size))}</span>
-          <span class="drive-badge">${esc(dataMod)}</span>
+          <span class="drive-badge">${esc(dataDisplay)}</span>
+          ${f.ufficio && f.ufficio !== "Non indicato" ? `<span class="drive-badge">${esc(f.ufficio)}</span>` : ""}
           ${f.folder ? `<span class="drive-badge drive-badge-folder">${esc(f.folder)}</span>` : ""}
         </div>
       </div>
@@ -159,6 +188,15 @@
       btn.classList.toggle("active", m === macroAttiva);
       btn.setAttribute("aria-selected", String(m === macroAttiva));
     });
+  }
+
+  function aggiornaUffici(uffici) {
+    const sel = el("drive-filtro-ufficio");
+    if (!sel) return;
+    const attuale = sel.value || "tutti";
+    sel.innerHTML = '<option value="tutti">Tutti gli uffici</option>' +
+      uffici.map((u) => `<option value="${esc(u)}">${esc(u)}</option>`).join("");
+    if (uffici.includes(attuale)) sel.value = attuale;
   }
 
   function aggiornaCartelle(folders) {
@@ -214,8 +252,14 @@
     });
     const q = el("drive-cerca").value.trim();
     const folder = el("drive-filtro-folder").value.trim();
+    const ufficio = el("drive-filtro-ufficio").value;
+    const dal = el("drive-data-dal").value;
+    const al = el("drive-data-al").value;
     if (q) params.set("q", q);
     if (folder) params.set("folder", folder);
+    if (ufficio && ufficio !== "tutti") params.set("ufficio", ufficio);
+    if (dal) params.set("dal", dal);
+    if (al) params.set("al", al);
 
     try {
       const res = await fetch(`/api/admin/drive?${params.toString()}`, { cache: "no-store" });
@@ -232,6 +276,7 @@
       pagina = Number(data.page || 1);
       totalPages = Number(data.totalPages || 1);
       aggiornaCartelle(Array.isArray(data.folders) ? data.folders : []);
+      aggiornaUffici(Array.isArray(data.uffici) ? data.uffici : []);
       render(Number(data.totale || 0), data.ultimoAggiornamento || null, data.macroCounts || null);
     } catch {
       Area.toast("Errore di rete durante il caricamento.", true);
@@ -245,6 +290,30 @@
     el("drive-filtro-folder").value = "";
     caricaDrive(1);
   });
+
+  el("drive-preset-data").addEventListener("change", (e) => {
+    applicaPresetData(e.target.value);
+    caricaDrive(1);
+  });
+
+  el("drive-data-dal").addEventListener("change", () => {
+    el("drive-preset-data").value = "";
+    caricaDrive(1);
+  });
+
+  el("drive-data-al").addEventListener("change", () => {
+    el("drive-preset-data").value = "";
+    caricaDrive(1);
+  });
+
+  el("btn-drive-reset-date").addEventListener("click", () => {
+    el("drive-preset-data").value = "";
+    el("drive-data-dal").value = "";
+    el("drive-data-al").value = "";
+    caricaDrive(1);
+  });
+
+  el("drive-filtro-ufficio").addEventListener("change", () => caricaDrive(1));
 
   el("drive-cerca").addEventListener("input", () => {
     clearTimeout(searchTimer);

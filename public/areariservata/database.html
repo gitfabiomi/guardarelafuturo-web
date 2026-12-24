@@ -25,6 +25,7 @@
         <button type="button" class="drive-chip active" data-macro="tutte">Tutte</button>
         <button type="button" class="drive-chip" data-macro="delibere_cc">Delibere Consiglio</button>
         <button type="button" class="drive-chip" data-macro="delibere_gc">Delibere Giunta</button>
+        <button type="button" class="drive-chip" data-macro="determine">Determine</button>
         <button type="button" class="drive-chip" data-macro="pec">PEC/Legalmail</button>
         <button type="button" class="drive-chip" data-macro="fascicoli">Fascicoli/Altro</button>
         <button type="button" class="drive-chip drive-chip-servizio" data-macro="kb_servizio">KB/Servizio</button>
@@ -32,7 +33,31 @@
 
       <div class="drive-toolbar">
         <input type="search" id="drive-cerca" class="cerca drive-search" placeholder="Cerca per nome file, numero atto, anno o percorso..." aria-label="Cerca file" />
+        <select id="drive-filtro-ufficio" class="drive-select" aria-label="Filtra per ufficio o area">
+          <option value="tutti">Tutti gli uffici</option>
+        </select>
         <label class="checkbox-label drive-json-toggle"><input type="checkbox" id="drive-mostra-json" /> Mostra metadati JSON</label>
+      </div>
+
+      <div class="drive-date-bar" aria-label="Filtri temporali">
+        <select id="drive-preset-data" class="drive-select" aria-label="Periodo rapido">
+          <option value="">Periodo: Tutte le date</option>
+          <option value="24h">Ultime 24 ore</option>
+          <option value="48h">Ultime 48 ore</option>
+          <option value="7d">Ultimi 7 giorni</option>
+          <option value="1m">Ultimo mese</option>
+          <option value="6m">Ultimi 6 mesi</option>
+          <option value="1y">Ultimo anno</option>
+        </select>
+        <label class="drive-date-field">
+          <span>Dal</span>
+          <input type="date" id="drive-data-dal" aria-label="Data iniziale" />
+        </label>
+        <label class="drive-date-field">
+          <span>Al</span>
+          <input type="date" id="drive-data-al" aria-label="Data finale" />
+        </label>
+        <button type="button" id="btn-drive-reset-date" class="btn btn-sec btn-sm">Azzera date</button>
       </div>
 
       <details class="drive-advanced">
