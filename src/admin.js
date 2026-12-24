@@ -149,11 +149,11 @@ function estraiUfficioDrive(name, path) {
 
 function estraiDataIsoDrive(name, path, modTime) {
   const testo = `${name || ""} ${path || ""}`;
-  // Formato YYYY-MM-DD / YYYY_MM_DD
-  const mIso = testo.match(/\b(20[12]\d)[-_/](0[1-9]|1[0-2])[-_/](0[1-9]|[12]\d|3[01])\b/);
+  // Formato YYYY-MM-DD / YYYY_MM_DD (usa confini non-digit per gestire '_' es. 2026-12-22_Prot6522)
+  const mIso = testo.match(/(?:^|\D)(20[12]\d)[-_/](0[1-9]|1[0-2])[-_/](0[1-9]|[12]\d|3[01])(?:\D|$)/);
   if (mIso) return `${mIso[1]}-${mIso[2]}-${mIso[3]}`;
   // Formato DD-MM-YYYY / DD_MM_YYYY
-  const mIt = testo.match(/\b(0[1-9]|[12]\d|3[01])[-_/](0[1-9]|1[0-2])[-_/](20[12]\d)\b/);
+  const mIt = testo.match(/(?:^|\D)(0[1-9]|[12]\d|3[01])[-_/](0[1-9]|1[0-2])[-_/](20[12]\d)(?:\D|$)/);
   if (mIt) return `${mIt[3]}-${mIt[2]}-${mIt[1]}`;
   // Formato compatto DDMMYYYY (es. CC23_04122026)
   const mComp = testo.match(/(?:^|\D)(0[1-9]|[12]\d|3[01])(0[1-9]|1[0-2])(20[12]\d)(?:\D|$)/);
@@ -220,9 +220,27 @@ export async function handleAdminDriveGet(request, url, env) {
       } else if (macro === "kb_servizio" && f.folder) {
         foldersSet.add(f.folder);
       }
-      ufficiSet.add(u);
       return { ...f, macro: m, ufficio: u, data_rif: dataRif };
     });
+
+    // Propaga l'ufficio rilevato all'interno dello stesso pacchetto PEC:
+    // se almeno un file è Area Finanziaria (o un'altra area specifica),
+    // lo assegna anche agli allegati/ricevute generici ("Non indicato") della stessa cartella PEC.
+    const ufficiPecPerFolder = new Map();
+    for (const f of arricchiti) {
+      if (f.macro !== "pec" || !f.folder || f.ufficio === "Non indicato") continue;
+      if (!ufficiPecPerFolder.has(f.folder)) ufficiPecPerFolder.set(f.folder, new Set());
+      ufficiPecPerFolder.get(f.folder).add(f.ufficio);
+    }
+    for (const f of arricchiti) {
+      if (f.macro === "pec" && f.folder && f.ufficio === "Non indicato") {
+        const setU = ufficiPecPerFolder.get(f.folder);
+        if (setU && setU.size > 0) {
+          f.ufficio = setU.has("Area Finanziaria") ? "Area Finanziaria" : Array.from(setU)[0];
+        }
+      }
+      ufficiSet.add(f.ufficio);
+    }
 
     const filtrati = arricchiti.filter((f) => {
       if (macro === "kb_servizio") {

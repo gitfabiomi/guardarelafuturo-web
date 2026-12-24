@@ -550,6 +550,79 @@ if ("serviceWorker" in navigator) {
   const messagesBox = document.getElementById("gaf-chat-messages");
   if (!toggleBtn || !panel || !form || !input || !messagesBox) return;
 
+  function scegliSalutoDinamico() {
+    const now = new Date();
+    const hour = now.getHours();
+    let fascia = "notte";
+    if (hour >= 5 && hour < 12) fascia = "mattina";
+    else if (hour >= 12 && hour < 18) fascia = "pomeriggio";
+    else if (hour >= 18 && hour < 23) fascia = "sera";
+
+    const varianti = {
+      mattina: [
+        "Buongiorno! Chiedimi informazioni su Parghelia, storia, delibere o articoli recenti.",
+        "Buongiorno! Posso aiutarti a cercare atti, notizie o luoghi di Parghelia.",
+        "Buongiorno! Cosa vuoi sapere oggi su Parghelia e sulla ricostruzione del 1905–1926?"
+      ],
+      pomeriggio: [
+        "Buon pomeriggio! Chiedimi pure informazioni su Parghelia, atti comunali o storia locale.",
+        "Buon pomeriggio! Posso cercare delibere, rassegna stampa o percorsi del territorio.",
+        "Buon pomeriggio! Come posso aiutarti con l'archivio di Parghelia?"
+      ],
+      sera: [
+        "Buonasera! Chiedimi informazioni su Parghelia, delibere, storia o articoli recenti.",
+        "Buonasera! Posso aiutarti a consultare gli atti e la documentazione del Comune.",
+        "Buonasera! Cosa vuoi approfondire oggi su Parghelia?"
+      ],
+      notte: [
+        "Benvenuto! Anche a quest'ora puoi consultare l'archivio su Parghelia, delibere e storia.",
+        "Ciao! L'archivio di Parghelia è sempre disponibile: chiedimi atti, storia o luoghi.",
+        "Benvenuto! Dimmi cosa vuoi cercare su Parghelia, delibere o documentazione comunale."
+      ]
+    };
+
+    const lista = varianti[fascia];
+    const chiaveStorage = "gaf_chat_welcome_last";
+    let ultimo = "";
+    try {
+      ultimo = sessionStorage.getItem(chiaveStorage) || "";
+    } catch {
+      ultimo = "";
+    }
+
+    const disponibili = lista.filter((msg) => msg !== ultimo);
+    const pool = disponibili.length > 0 ? disponibili : lista;
+    const scelto = pool[Math.floor(Math.random() * pool.length)];
+
+    try {
+      sessionStorage.setItem(chiaveStorage, scelto);
+    } catch {
+      // ignora se sessionStorage non disponibile
+    }
+
+    let notaOrario = "";
+    try {
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      if (tz && tz !== "Europe/Rome") {
+        const oraRoma = new Intl.DateTimeFormat("it-IT", {
+          timeZone: "Europe/Rome",
+          hour: "2-digit",
+          minute: "2-digit"
+        }).format(now);
+        notaOrario = ` (a Parghelia sono le ${oraRoma})`;
+      }
+    } catch {
+      notaOrario = "";
+    }
+
+    return `${scelto}${notaOrario}`;
+  }
+
+  const welcomeEl = document.getElementById("chat-welcome");
+  if (welcomeEl && linguaCorrente() === "it") {
+    welcomeEl.textContent = scegliSalutoDinamico();
+  }
+
   const history = [];
   let ultimaDomandaSostanziale = "";
   let ultimaRispostaBot = "";
@@ -596,7 +669,7 @@ if ("serviceWorker" in navigator) {
     btnJump.type = "button";
     btnJump.textContent = "Apri Segnalazioni riservate";
     btnJump.style.cssText =
-      "display:block; margin-top:8px; background:#1b2f5c; color:#fff; border:none; border-radius:6px; padding:6px 10px; font-size:0.78rem; font-weight:600; cursor:pointer;";
+      "display:block; margin-top:8px; background:#1b2f5c; color:#fff; border:none; border-radius:6px; padding:6px 10px; font-size:0.78rem; font-weight:600; cursor:pointer; user-select:none;";
     btnJump.addEventListener("click", () => {
       mostraSezione("piazza");
       panel.hidden = true;
@@ -613,7 +686,7 @@ if ("serviceWorker" in navigator) {
     btnMore.className = "btn-approfondisci";
     btnMore.textContent = en ? "More details" : "Approfondisci";
     btnMore.style.cssText =
-      "display:inline-block; margin-top:8px; margin-right:6px; background:#eef2ff; color:#1b2f5c; border:1px solid #c7d2fe; border-radius:6px; padding:5px 10px; font-size:0.78rem; font-weight:600; cursor:pointer;";
+      "display:inline-block; margin-top:8px; margin-right:6px; background:#eef2ff; color:#1b2f5c; border:1px solid #c7d2fe; border-radius:6px; padding:5px 10px; font-size:0.78rem; font-weight:600; cursor:pointer; user-select:none;";
     btnMore.addEventListener("click", () => {
       btnMore.remove();
       inviaRichiestaChat(domandaArgomento || ultimaDomandaSostanziale, {

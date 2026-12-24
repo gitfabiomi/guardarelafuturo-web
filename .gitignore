@@ -2,3 +2,8 @@
 .wrangler/
 .DS_Store
 node_modules/
+.venv-kb/
+atti_selezionati/
+docs/kb_pronti/
+scripts/seed_kb_chunks.sql
+scripts/kb-sync/state/processed_files.json
