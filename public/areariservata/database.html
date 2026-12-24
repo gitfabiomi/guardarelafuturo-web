@@ -20,11 +20,12 @@
           <div id="drive-aggiornamento" class="meta-line"></div>
         </div>
       </div>
-      <div style="display:grid; grid-template-columns:1fr auto; gap:8px; margin-bottom:10px;">
-        <input type="search" id="drive-cerca" class="cerca" style="margin-bottom:0;" placeholder="Cerca per nome file o percorso..." aria-label="Cerca file" />
-        <select id="drive-filtro-folder" aria-label="Filtra per cartella" style="width:auto; margin:0;">
+      <div class="drive-toolbar">
+        <input type="search" id="drive-cerca" class="cerca drive-search" placeholder="Cerca per nome file o percorso..." aria-label="Cerca file" />
+        <select id="drive-filtro-folder" class="drive-select" aria-label="Filtra per cartella">
           <option value="tutte">Tutte le cartelle</option>
         </select>
+        <label class="checkbox-label drive-json-toggle"><input type="checkbox" id="drive-mostra-json" /> Mostra metadati JSON</label>
       </div>
       <div id="lista-drive"></div>
       <div id="drive-paginazione" class="actions hidden" style="justify-content:space-between; align-items:center; margin-top:10px;">

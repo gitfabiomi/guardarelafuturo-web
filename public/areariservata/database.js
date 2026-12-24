@@ -38,6 +38,24 @@
     return "📁";
   }
 
+  function tipoFileBreve(mimeType, name) {
+    const m = String(mimeType || "").toLowerCase();
+    const ext = String(name || "").toLowerCase();
+    if (m.includes("pdf") || ext.endsWith(".pdf")) return "PDF";
+    if (ext.endsWith(".json") || m.includes("json")) return "JSON";
+    if (m.includes("spreadsheet") || m.includes("excel") || ext.endsWith(".xlsx") || ext.endsWith(".csv")) return "FOGLIO";
+    if (m.includes("word") || m.includes("document") || ext.endsWith(".docx") || ext.endsWith(".doc")) return "DOC";
+    if (m.startsWith("image/") || /\.(png|jpe?g|webp|gif)$/i.test(ext)) return "IMG";
+    if (ext.endsWith(".md") || ext.endsWith(".txt")) return "TESTO";
+    return "FILE";
+  }
+
+  function estraiAnno(f) {
+    const testo = `${f.folder || ""} ${f.name || ""} ${f.mod_time || ""}`;
+    const m = testo.match(/\b(20[12]\d)\b/);
+    return m ? m[1] : "";
+  }
+
   function aggiornaCartelle(folders) {
     const sel = el("drive-filtro-folder");
     const attuale = sel.value || "tutte";
@@ -70,15 +88,22 @@
     el("lista-drive").innerHTML = cache.map((f) => {
       const linkValido = isDriveUrlValido(f.drive_url);
       const ico = iconaFile(f.mime_type, f.name);
+      const tipo = tipoFileBreve(f.mime_type, f.name);
+      const anno = estraiAnno(f);
       const dataMod = f.mod_time ? Area.formatData(f.mod_time) : "—";
-      return `<div class="ev">
+      return `<div class="ev drive-row">
         <span class="ev-ico" aria-hidden="true">${ico}</span>
         <div class="ev-txt">
           <strong>${esc(f.name)}</strong>
-          <small>${esc(f.folder || "Archivio")} · ${esc(formatBytes(f.size))} · Modificato: ${esc(dataMod)}</small>
-          <small>${esc(f.path)}</small>
+          <div class="drive-badges">
+            <span class="drive-badge drive-badge-tipo">${esc(tipo)}</span>
+            ${anno ? `<span class="drive-badge">${esc(anno)}</span>` : ""}
+            <span class="drive-badge">${esc(formatBytes(f.size))}</span>
+            <span class="drive-badge">${esc(dataMod)}</span>
+            ${f.folder ? `<span class="drive-badge drive-badge-folder">${esc(f.folder)}</span>` : ""}
+          </div>
         </div>
-        ${linkValido ? `<a class="btn btn-sm" href="${esc(f.drive_url)}" target="_blank" rel="noopener noreferrer">Apri su Drive ↗</a>` : ""}
+        ${linkValido ? `<a class="btn btn-sm drive-open-btn" href="${esc(f.drive_url)}" target="_blank" rel="noopener noreferrer">Apri su Drive ↗</a>` : ""}
       </div>`;
     }).join("");
   }
@@ -87,7 +112,8 @@
     pagina = Math.max(1, nuovaPagina);
     const params = new URLSearchParams({
       page: String(pagina),
-      limit: "50"
+      limit: "50",
+      includeJson: el("drive-mostra-json")?.checked ? "1" : "0"
     });
     const q = el("drive-cerca").value.trim();
     const folder = el("drive-filtro-folder").value;
@@ -120,6 +146,7 @@
     searchTimer = setTimeout(() => caricaDrive(1), 250);
   });
   el("drive-filtro-folder").addEventListener("change", () => caricaDrive(1));
+  el("drive-mostra-json")?.addEventListener("change", () => caricaDrive(1));
   el("btn-drive-prev").addEventListener("click", () => {
     if (pagina > 1) caricaDrive(pagina - 1);
   });

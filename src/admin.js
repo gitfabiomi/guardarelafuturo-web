@@ -113,6 +113,7 @@ export async function handleAdminDriveGet(request, url, env) {
 
   const q = String(url.searchParams.get("q") || "").trim().slice(0, 120);
   const folder = String(url.searchParams.get("folder") || "").trim().slice(0, 200);
+  const includeJson = url.searchParams.get("includeJson") === "1";
   const pageRaw = Number(url.searchParams.get("page") || 1);
   const limitRaw = Number(url.searchParams.get("limit") || 50);
   const pageReq = Number.isInteger(pageRaw) && pageRaw >= 1 ? pageRaw : 1;
@@ -121,6 +122,9 @@ export async function handleAdminDriveGet(request, url, env) {
   const condizioni = [];
   const params = [];
 
+  if (!includeJson) {
+    condizioni.push("name NOT LIKE '%_metadati.json'");
+  }
   if (q) {
     const like = `%${q}%`;
     condizioni.push("(name LIKE ? OR path LIKE ?)");
