@@ -95,28 +95,49 @@ export async function verificaPasswordLocale(passwordArchiviata, passwordRicevut
   return confrontaUguale(calcolatoHex, hashAttesoHex);
 }
 
-export async function creaCookieSessione(username, ruolo, env) {
+function isRichiestaHttps(request) {
+  try {
+    return new URL(request.url).protocol === "https:";
+  } catch {
+    return true;
+  }
+}
+
+function isDevLocaleSenzaTotp(request, env) {
+  if (env?.DEV_BYPASS_TOTP !== "1") return false;
+  try {
+    const host = new URL(request.url).hostname;
+    return host === "localhost" || host === "127.0.0.1";
+  } catch {
+    return false;
+  }
+}
+
+export async function creaCookieSessione(username, ruolo, env, isHttps = true) {
   const segreto = validaSegretoSessione(env);
   const scadenza = Date.now() + 7 * 24 * 60 * 60 * 1000;
   const ruoloPulito = ruolo === "superadmin" ? "superadmin" : "admin";
   const payload = `${username}|${ruoloPulito}|${scadenza}`;
   const sig = await firma(payload, segreto);
   const token = btoa(`${payload}|${sig}`);
-  return `admin_session=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=604800`;
+  const secureFlag = isHttps ? " Secure;" : "";
+  return `admin_session=${token}; Path=/; HttpOnly;${secureFlag} SameSite=Lax; Max-Age=604800`;
 }
 
-export function creaCookieLogoutSessione() {
-  return "admin_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0";
+export function creaCookieLogoutSessione(isHttps = true) {
+  const secureFlag = isHttps ? " Secure;" : "";
+  return `admin_session=; Path=/; HttpOnly;${secureFlag} SameSite=Lax; Max-Age=0`;
 }
 
-export async function creaCookieOauthState(env) {
+export async function creaCookieOauthState(env, isHttps = true) {
   const segreto = validaSegretoSessione(env);
   const nonce = crypto.randomUUID();
   const scadenza = Date.now() + 5 * 60 * 1000;
   const payload = `${nonce}|${scadenza}`;
   const sig = await firma(payload, segreto);
   const stateToken = btoa(`${payload}|${sig}`);
-  const cookie = `oauth_state=${stateToken}; Path=/api/auth; HttpOnly; Secure; SameSite=Lax; Max-Age=300`;
+  const secureFlag = isHttps ? " Secure;" : "";
+  const cookie = `oauth_state=${stateToken}; Path=/api/auth; HttpOnly;${secureFlag} SameSite=Lax; Max-Age=300`;
   return { stateToken, cookie };
 }
 
@@ -298,7 +319,10 @@ export async function verificaAdmin(request, env) {
     if (ruolo === "admin") {
       const locali = caricaUtentiLocali(env);
       const trovato = locali.find(u => u.username.toLowerCase() === username.toLowerCase());
-      if (!trovato || !trovato.totp_secret || trovato.totp_secret.length < 16) return null;
+      if (!trovato) return null;
+      if (!isDevLocaleSenzaTotp(request, env) && (!trovato.totp_secret || trovato.totp_secret.length < 16)) {
+        return null;
+      }
       return { username: trovato.username, ruolo: "admin" };
     }
 
@@ -310,12 +334,16 @@ export async function verificaAdmin(request, env) {
 
 export async function handleAuthGet(request, env) {
   const url = new URL(request.url);
+  const isHttps = isRichiestaHttps(request);
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
   const redirectUri = `${url.origin}/api/auth`;
 
   if (!code) {
-    const { stateToken, cookie } = await creaCookieOauthState(env);
+    if (!env.GITHUB_CLIENT_ID || !env.GITHUB_CLIENT_SECRET) {
+      return new Response("Configurazione locale incompleta: GITHUB_CLIENT_ID o GITHUB_CLIENT_SECRET mancante in .dev.vars.", { status: 503 });
+    }
+    const { stateToken, cookie } = await creaCookieOauthState(env, isHttps);
     const githubAuthUrl = `https://github.com/login/oauth/authorize?client_id=${encodeURIComponent(env.GITHUB_CLIENT_ID)}&redirect_uri=${encodeURIComponent(redirectUri)}&scope=read:user&state=${encodeURIComponent(stateToken)}`;
     return new Response(null, {
       status: 302,
@@ -384,8 +412,9 @@ export async function handleAuthGet(request, env) {
     return new Response("Accesso negato.", { status: 403 });
   }
 
-  const sessionCookie = await creaCookieSessione(username, "superadmin", env);
-  const clearStateCookie = "oauth_state=; Path=/api/auth; HttpOnly; Secure; SameSite=Lax; Max-Age=0";
+  const sessionCookie = await creaCookieSessione(username, "superadmin", env, isHttps);
+  const secureFlag = isHttps ? " Secure;" : "";
+  const clearStateCookie = `oauth_state=; Path=/api/auth; HttpOnly;${secureFlag} SameSite=Lax; Max-Age=0`;
   const headers = new Headers({ Location: `${url.origin}/areariservata/` });
   headers.append("Set-Cookie", sessionCookie);
   headers.append("Set-Cookie", clearStateCookie);
@@ -429,23 +458,25 @@ export async function handleLoginPost(request, env) {
       return Response.json({ ok: false, errore: "Credenziali non valide." }, { status: 401 });
     }
 
-    if (!utente.totp_secret || utente.totp_secret.length < 16) {
-      return Response.json(
-        { ok: false, errore: "Account non abilitato: configurazione TOTP mancante o non valida." },
-        { status: 403 }
-      );
+    if (!isDevLocaleSenzaTotp(request, env)) {
+      if (!utente.totp_secret || utente.totp_secret.length < 16) {
+        return Response.json(
+          { ok: false, errore: "Account non abilitato: configurazione TOTP mancante o non valida." },
+          { status: 403 }
+        );
+      }
+
+      if (!totp) {
+        return Response.json({ ok: false, errore: "Inserisci il codice a 6 cifre di Google Authenticator." }, { status: 401 });
+      }
+
+      const valido = await verificaTotp(utente.totp_secret, totp);
+      if (!valido) {
+        return Response.json({ ok: false, errore: "Codice Authenticator non valido o scaduto." }, { status: 401 });
+      }
     }
 
-    if (!totp) {
-      return Response.json({ ok: false, errore: "Inserisci il codice a 6 cifre di Google Authenticator." }, { status: 401 });
-    }
-
-    const valido = await verificaTotp(utente.totp_secret, totp);
-    if (!valido) {
-      return Response.json({ ok: false, errore: "Codice Authenticator non valido o scaduto." }, { status: 401 });
-    }
-
-    const cookie = await creaCookieSessione(utente.username, "admin", env);
+    const cookie = await creaCookieSessione(utente.username, "admin", env, isRichiestaHttps(request));
     return new Response(JSON.stringify({ ok: true, admin: utente.username, ruolo: "admin" }), {
       status: 200,
       headers: {
@@ -465,9 +496,9 @@ export function handleLogoutPost(request) {
 
   return new Response(JSON.stringify({ ok: true, messaggio: "Sessione chiusa." }), {
     status: 200,
-    headers: {
-      "Content-Type": "application/json",
-      "Set-Cookie": creaCookieLogoutSessione()
-    }
+      headers: {
+        "Content-Type": "application/json",
+        "Set-Cookie": creaCookieLogoutSessione(isRichiestaHttps(request))
+      }
   });
 }

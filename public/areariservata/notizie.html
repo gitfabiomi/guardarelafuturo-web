@@ -21,6 +21,11 @@
           <option value="Consiglio Comunale">Consiglio Comunale</option>
           <option value="Servizi e Avvisi">Servizi e Avvisi</option>
         </select>
+        <select id="not-livello" aria-label="Tipo e colore barra news">
+          <option value="normale">🟢 Notizia normale (Verde)</option>
+          <option value="warning">🟡 Warning / Avviso (Giallo)</option>
+          <option value="breaking">🔴 Breaking news (Rosso)</option>
+        </select>
         <input type="text" id="not-titolo" placeholder="Titolo notizia" maxlength="150" />
         <textarea id="not-testo" rows="6" placeholder="Testo della notizia..." maxlength="5000"></textarea>
         <label class="checkbox-label"><input type="checkbox" id="not-comm" checked /> Abilita commenti dei cittadini</label>

@@ -4,7 +4,12 @@ import {
   verificaStessaOrigine
 } from "./http-utils.js";
 import { verificaAdmin } from "./auth.js";
-import { LUOGHI_INIZIALI, sanitizzaFotoUrlLuogo } from "./contenuti.js";
+import {
+  LUOGHI_INIZIALI,
+  sanitizzaFotoUrlLuogo,
+  normalizzaLivelloNotizia,
+  assicuraColonnaLivelloNotizie
+} from "./contenuti.js";
 
 const STATI_AMMESSI = new Set([
   "in_attesa",
@@ -19,8 +24,10 @@ export async function handleAdminGet(request, env) {
   const sessione = await verificaAdmin(request, env);
   if (!sessione) return Response.json({ ok: false, errore: "Non autorizzato" }, { status: 401 });
 
+  await assicuraColonnaLivelloNotizie(env.DB);
+
   const notizie = await env.DB.prepare(
-    "SELECT id, categoria, titolo, IFNULL(visibile, 1) AS visibile, creato_il FROM notizie ORDER BY creato_il DESC LIMIT 50"
+    "SELECT id, categoria, titolo, IFNULL(livello, 'normale') AS livello, IFNULL(visibile, 1) AS visibile, creato_il FROM notizie ORDER BY creato_il DESC LIMIT 50"
   ).all();
 
   const postInAttesa = await env.DB.prepare(
@@ -81,14 +88,43 @@ export async function handleAdminPost(request, env) {
   const { azione } = body;
 
   if (azione === "nuova_notizia") {
-    const { categoria, titolo, contenuto, commenti_abilitati } = body;
+    await assicuraColonnaLivelloNotizie(env.DB);
+    const { categoria, titolo, contenuto, commenti_abilitati, livello } = body;
     if (!titolo || !contenuto) {
       return Response.json({ ok: false, errore: "Titolo e testo obbligatori" }, { status: 400 });
     }
+    const livelloPulito = normalizzaLivelloNotizia(livello);
     await env.DB.prepare(
-      "INSERT INTO notizie (titolo, contenuto, categoria, commenti_abilitati, visibile, creato_il) VALUES (?, ?, ?, ?, 1, ?)"
+      "INSERT INTO notizie (titolo, contenuto, categoria, livello, commenti_abilitati, visibile, creato_il) VALUES (?, ?, ?, ?, ?, 1, ?)"
     )
-      .bind(titolo.trim(), contenuto.trim(), categoria || "Comunicato", commenti_abilitati ? 1 : 0, new Date().toISOString())
+      .bind(titolo.trim(), contenuto.trim(), categoria || "Comunicato", livelloPulito, commenti_abilitati ? 1 : 0, new Date().toISOString())
+      .run();
+    return Response.json({ ok: true });
+  }
+
+  if (azione === "cambia_livello_notizia") {
+    await assicuraColonnaLivelloNotizie(env.DB);
+    const id = Number(body.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return Response.json({ ok: false, errore: "ID notizia non valido" }, { status: 400 });
+    }
+    const livelloPulito = normalizzaLivelloNotizia(body.livello);
+    await env.DB.prepare("UPDATE notizie SET livello = ? WHERE id = ?")
+      .bind(livelloPulito, id)
+      .run();
+    return Response.json({ ok: true });
+  }
+
+  if (azione === "elimina_notizia") {
+    const id = Number(body.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return Response.json({ ok: false, errore: "ID notizia non valido" }, { status: 400 });
+    }
+    await env.DB.prepare("DELETE FROM commenti WHERE target_tipo = 'notizia' AND target_id = ?")
+      .bind(id)
+      .run();
+    await env.DB.prepare("DELETE FROM notizie WHERE id = ?")
+      .bind(id)
       .run();
     return Response.json({ ok: true });
   }

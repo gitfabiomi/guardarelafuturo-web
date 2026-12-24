@@ -1,6 +1,8 @@
 window.GAF_I18N = {
   it: {
     chatToggle: "💬 Chat",
+    breakingBadge: "NEWS",
+    close: "Chiudi",
     reserved: "Area riservata",
     home: "← Home",
     privateReports: "Segnalazioni riservate",
@@ -60,6 +62,8 @@ window.GAF_I18N = {
   },
   en: {
     chatToggle: "💬 Ask",
+    breakingBadge: "NEWS",
+    close: "Close",
     reserved: "Reserved area",
     home: "← Home",
     privateReports: "Private reports",

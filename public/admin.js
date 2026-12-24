@@ -164,22 +164,38 @@ async function caricaAdmin() {
       }).join("")
     : '<div class="card">Nessun commento in attesa di moderazione.</div>';
 
+  const LIVELLI_NOTIZIA = {
+    breaking: "🔴 Breaking",
+    warning: "🟡 Warning",
+    normale: "🟢 Normale"
+  };
+
   const notizie = data.notizie || [];
   document.getElementById("lista-notizie-admin").innerHTML = notizie.length
     ? notizie.map(n => {
         const id = Number(n.id);
         const vis = Number(n.visibile) === 1;
+        const liv = LIVELLI_NOTIZIA[n.livello] ? n.livello : "normale";
         const dataStr = n.creato_il ? new Date(n.creato_il).toLocaleDateString("it-IT") : "";
         return `
           <div class="card notizia-row ${vis ? "" : "nascosta"}">
             <div>
               <strong>[${esc(n.categoria)}] ${esc(n.titolo)}</strong>
+              <span class="tag">${LIVELLI_NOTIZIA[liv]}</span>
               <span class="tag ${vis ? "tag-vis" : "tag-nas"}">${vis ? "Visibile" : "Nascosta"}</span>
               <div class="meta-line">${esc(dataStr)}</div>
             </div>
-            <button type="button" class="btn ${vis ? "btn-warn" : "btn-ok"}" data-action="toggle-notizia" data-id="${id}" data-visibile="${vis ? 0 : 1}">
-              ${vis ? "Nascondi" : "Ripubblica"}
-            </button>
+            <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+              <select class="not-livello-select" data-id="${id}" aria-label="Cambia tipo notizia" style="width:auto; margin:0; padding:6px 8px;">
+                <option value="normale" ${liv === "normale" ? "selected" : ""}>🟢 Normale</option>
+                <option value="warning" ${liv === "warning" ? "selected" : ""}>🟡 Warning</option>
+                <option value="breaking" ${liv === "breaking" ? "selected" : ""}>🔴 Breaking</option>
+              </select>
+              <button type="button" class="btn ${vis ? "btn-warn" : "btn-ok"}" data-action="toggle-notizia" data-id="${id}" data-visibile="${vis ? 0 : 1}">
+                ${vis ? "Nascondi" : "Ripubblica"}
+              </button>
+              <button type="button" class="btn btn-no" data-action="elimina-notizia" data-id="${id}">Elimina</button>
+            </div>
           </div>
         `;
       }).join("")
@@ -333,6 +349,7 @@ async function pubblicaNotizia() {
   const payload = {
     azione: "nuova_notizia",
     categoria: document.getElementById("not-cat").value,
+    livello: document.getElementById("not-livello")?.value || "normale",
     titolo: document.getElementById("not-titolo").value,
     contenuto: document.getElementById("not-testo").value,
     commenti_abilitati: document.getElementById("not-comm").checked
@@ -355,6 +372,25 @@ async function toggleNotizia(id, visibile) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ azione: "toggle_notizia", id, visibile })
+  });
+  if ((await res.json()).ok) caricaAdmin();
+}
+
+async function cambiaLivelloNotizia(id, livello) {
+  const res = await fetch("/api/admin", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ azione: "cambia_livello_notizia", id, livello })
+  });
+  if ((await res.json()).ok) caricaAdmin();
+}
+
+async function eliminaNotizia(id) {
+  if (!confirm("Vuoi eliminare definitivamente questa notizia?")) return;
+  const res = await fetch("/api/admin", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ azione: "elimina_notizia", id })
   });
   if ((await res.json()).ok) caricaAdmin();
 }
@@ -394,9 +430,16 @@ document.getElementById("admin-panel")?.addEventListener("click", (e) => {
   else if (action === "stato-post") cambiaStatoPost(id, btn.dataset.stato);
   else if (action === "modera-commento") moderaCommento(id, btn.dataset.stato);
   else if (action === "toggle-notizia") toggleNotizia(id, Number(btn.dataset.visibile));
+  else if (action === "elimina-notizia") eliminaNotizia(id);
   else if (action === "modifica-luogo") popolaFormLuogo(id);
   else if (action === "toggle-luogo") toggleLuogo(id, Number(btn.dataset.visibile));
   else if (action === "elimina-luogo") eliminaLuogo(id);
+});
+
+document.getElementById("admin-panel")?.addEventListener("change", (e) => {
+  const sel = e.target.closest("select.not-livello-select");
+  if (!sel) return;
+  cambiaLivelloNotizia(Number(sel.dataset.id), sel.value);
 });
 
 caricaAdmin();

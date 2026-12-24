@@ -1,5 +1,28 @@
 import { verificaAdmin } from "./auth.js";
 
+export const LIVELLI_NOTIZIA_AMMESSI = new Set(["breaking", "warning", "normale"]);
+
+export function normalizzaLivelloNotizia(val) {
+  const v = String(val || "").trim().toLowerCase();
+  return LIVELLI_NOTIZIA_AMMESSI.has(v) ? v : "normale";
+}
+
+let colonnaLivelloVerificata = false;
+
+export async function assicuraColonnaLivelloNotizie(db) {
+  if (colonnaLivelloVerificata || !db) return;
+  try {
+    const info = await db.prepare("PRAGMA table_info(notizie)").all();
+    const esiste = (info.results || []).some((col) => col.name === "livello");
+    if (!esiste) {
+      await db.prepare("ALTER TABLE notizie ADD COLUMN livello TEXT DEFAULT 'normale'").run();
+    }
+    colonnaLivelloVerificata = true;
+  } catch {
+    // Se la tabella non esiste ancora, evita di bloccare la richiesta
+  }
+}
+
 export const LUOGHI_INIZIALI = [
   {
     id: 1,
@@ -90,8 +113,9 @@ export async function handleLuoghiGet(env) {
 
 export async function handleContenutiGet(env) {
   try {
+    await assicuraColonnaLivelloNotizie(env.DB);
     const notizie = await env.DB.prepare(
-      "SELECT id, titolo, contenuto, categoria, commenti_abilitati, creato_il FROM notizie WHERE IFNULL(visibile, 1) = 1 ORDER BY creato_il DESC LIMIT 30"
+      "SELECT id, titolo, contenuto, categoria, IFNULL(livello, 'normale') AS livello, commenti_abilitati, creato_il FROM notizie WHERE IFNULL(visibile, 1) = 1 ORDER BY CASE IFNULL(livello, 'normale') WHEN 'breaking' THEN 0 WHEN 'warning' THEN 1 ELSE 2 END ASC, creato_il DESC LIMIT 30"
     ).all();
 
     const post = await env.DB.prepare(

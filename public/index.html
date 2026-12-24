@@ -51,6 +51,15 @@
         </button>
       </div>
     </div>
+
+    <!-- BARRA BREAKING NEWS SCORREVOLE -->
+    <div id="breaking-news-bar" class="breaking-news-bar hidden" role="region" aria-label="Ultime notizie">
+      <div class="breaking-news-inner">
+        <div class="breaking-news-viewport">
+          <div id="breaking-news-track" class="breaking-news-track"></div>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- BANNER DISCRETO INSTALLAZIONE PWA (SOLO MOBILE BROWSER) -->
@@ -96,6 +105,22 @@
         </li>
       </ol>
       <button type="button" id="pwa-ios-modal-ok" class="btn" data-i18n="iosModalOk">Ho capito</button>
+    </div>
+  </div>
+
+  <!-- MODALE DETTAGLIO NOTIZIA -->
+  <div id="notizia-modal" class="pwa-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="notizia-modal-titolo">
+    <div class="pwa-modal-card notizia-modal-card">
+      <div class="pwa-modal-head">
+        <div>
+          <span id="notizia-modal-cat" class="scopri-badge"></span>
+          <h3 id="notizia-modal-titolo" style="margin-top:6px;"></h3>
+          <p id="notizia-modal-data" class="meta" style="margin:2px 0 0;"></p>
+        </div>
+        <button type="button" id="notizia-modal-close" class="pwa-modal-close" aria-label="Chiudi">✕</button>
+      </div>
+      <div id="notizia-modal-testo" class="notizia-modal-testo"></div>
+      <button type="button" id="notizia-modal-ok" class="btn" data-i18n="close">Chiudi</button>
     </div>
   </div>
 

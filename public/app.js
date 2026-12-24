@@ -404,6 +404,139 @@ if ("serviceWorker" in navigator) {
   });
 }
 
+// ==========================================
+// BARRA BREAKING NEWS SCORREVOLE
+// ==========================================
+(() => {
+  const bar = document.getElementById("breaking-news-bar");
+  const track = document.getElementById("breaking-news-track");
+  const modal = document.getElementById("notizia-modal");
+  const modalCat = document.getElementById("notizia-modal-cat");
+  const modalTitolo = document.getElementById("notizia-modal-titolo");
+  const modalData = document.getElementById("notizia-modal-data");
+  const modalTesto = document.getElementById("notizia-modal-testo");
+  const modalClose = document.getElementById("notizia-modal-close");
+  const modalOk = document.getElementById("notizia-modal-ok");
+  if (!bar || !track) return;
+
+  let notizieCache = [];
+
+  const LIVELLI_CONFIG = {
+    breaking: { etichetta: "BREAKING", classe: "livello-breaking" },
+    warning: { etichetta: "WARNING", classe: "livello-warning" },
+    normale: { etichetta: "NEWS", classe: "livello-normale" }
+  };
+
+  function getLivelloConfig(livello) {
+    const key = String(livello || "").trim().toLowerCase();
+    return LIVELLI_CONFIG[key] || LIVELLI_CONFIG.normale;
+  }
+
+  function apriNotiziaModal(notizia) {
+    if (!modal || !notizia) return;
+    const liv = getLivelloConfig(notizia.livello);
+    if (modalCat) {
+      modalCat.textContent = `${liv.etichetta} · ${notizia.categoria || "Comunicato"}`;
+      modalCat.className = `scopri-badge notizia-badge-${liv.classe}`;
+    }
+    if (modalTitolo) modalTitolo.textContent = notizia.titolo || "";
+    if (modalData) {
+      const d = notizia.creato_il ? new Date(notizia.creato_il) : null;
+      modalData.textContent = d && !Number.isNaN(d.getTime())
+        ? d.toLocaleDateString("it-IT", { day: "2-digit", month: "long", year: "numeric" })
+        : "";
+    }
+    if (modalTesto) modalTesto.textContent = notizia.contenuto || "";
+    modal.classList.remove("hidden");
+  }
+
+  function chiudiNotiziaModal() {
+    modal?.classList.add("hidden");
+  }
+
+  modalClose?.addEventListener("click", chiudiNotiziaModal);
+  modalOk?.addEventListener("click", chiudiNotiziaModal);
+  modal?.addEventListener("click", (e) => {
+    if (e.target === modal) chiudiNotiziaModal();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && modal && !modal.classList.contains("hidden")) {
+      chiudiNotiziaModal();
+    }
+  });
+
+  function costruisciHtmlElementi(notizie, isDuplicato) {
+    return notizie.map((n, idx) => {
+      const liv = getLivelloConfig(n.livello);
+      const livKey = String(n.livello || "normale").toLowerCase();
+      const cat = escapeHtml(n.categoria || "Avviso");
+      const tit = escapeHtml(n.titolo || "");
+      const dupAttr = isDuplicato ? ' aria-hidden="true" tabindex="-1"' : "";
+      const dupClass = isDuplicato ? " breaking-news-item-dup" : "";
+      return `<button type="button" class="breaking-news-item${dupClass}" data-notizia-idx="${idx}" data-livello="${escapeHtml(livKey)}"${dupAttr}><span class="breaking-news-pill ${liv.classe}">${liv.etichetta}</span><span class="breaking-news-cat">[${cat}]</span> <span>${tit}</span></button><span class="breaking-news-sep${dupClass}" aria-hidden="true">•</span>`;
+    }).join("");
+  }
+
+  function aggiornaColoreBarraAttiva() {
+    const viewport = bar.querySelector(".breaking-news-viewport");
+    if (!viewport) return;
+    const vRect = viewport.getBoundingClientRect();
+    const puntoControllo = vRect.left + Math.min(80, vRect.width * 0.2);
+    const items = track.querySelectorAll(".breaking-news-item");
+    let attivo = items[0];
+    for (const item of items) {
+      const r = item.getBoundingClientRect();
+      if (r.left <= puntoControllo && r.right >= vRect.left) {
+        attivo = item;
+        break;
+      }
+      if (r.left > puntoControllo) break;
+      attivo = item;
+    }
+    if (attivo?.dataset.livello) {
+      bar.dataset.livello = attivo.dataset.livello;
+    }
+  }
+
+  async function caricaBreakingNews() {
+    try {
+      const res = await fetch("/api/contenuti");
+      if (!res.ok) return;
+      const data = await res.json();
+      const notizie = Array.isArray(data?.notizie) ? data.notizie : [];
+      if (!notizie.length) return;
+
+      notizieCache = notizie;
+
+      const totaleCaratteri = notizie.reduce(
+        (acc, n) => acc + String(n.categoria || "").length + String(n.titolo || "").length + 14,
+        0
+      );
+      const durataSecondi = Math.max(18, Math.min(90, Math.round(totaleCaratteri * 0.24)));
+      track.style.setProperty("--ticker-duration", `${durataSecondi}s`);
+
+      track.innerHTML = costruisciHtmlElementi(notizie, false) + costruisciHtmlElementi(notizie, true);
+      bar.dataset.livello = String(notizie[0]?.livello || "normale").toLowerCase();
+      bar.classList.remove("hidden");
+
+      setInterval(aggiornaColoreBarraAttiva, 250);
+    } catch {
+      // Se offline o errore rete, la barra resta nascosta
+    }
+  }
+
+  track.addEventListener("click", (e) => {
+    const btn = e.target.closest(".breaking-news-item");
+    if (!btn) return;
+    const idx = Number(btn.dataset.notiziaIdx);
+    if (Number.isInteger(idx) && notizieCache[idx]) {
+      apriNotiziaModal(notizieCache[idx]);
+    }
+  });
+
+  caricaBreakingNews();
+})();
+
 // public/app.js — parte finale: WIDGET CHAT FLOTTANTE IN BASSO A DESTRA
 // ==========================================
 // WIDGET CHAT FLOTTANTE IN BASSO A DESTRA
