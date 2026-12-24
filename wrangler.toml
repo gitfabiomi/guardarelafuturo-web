@@ -49,3 +49,6 @@ head_sampling_rate = 0.1
 enabled = true
 invocation_logs = false
 persist = true
+
+[vars]
+ADMIN_GITHUB_IDS = "311203261"
