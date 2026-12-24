@@ -121,6 +121,9 @@ function classificaMacroDrive(name, path, folder) {
   if (isCartellaTecnicaDrive(path, folder)) return "kb_servizio";
   const p = String(path || "").toLowerCase();
   const n = String(name || "").toLowerCase();
+  if (p.includes("10_pec_legalmail") || p.includes("pec") || p.includes("legalmail")) {
+    return "pec";
+  }
   if (p.includes("consiglio") || n.includes("c.c") || n.includes("c.cnr") || n.includes("deliberadic.c") || n.includes("delibera_cc")) {
     return "delibere_cc";
   }
@@ -130,19 +133,17 @@ function classificaMacroDrive(name, path, folder) {
   if (p.includes("determin") || n.includes("determin")) {
     return "determine";
   }
-  if (p.includes("pec") || p.includes("legalmail")) {
-    return "pec";
-  }
   return "fascicoli";
 }
 
 function estraiUfficioDrive(name, path) {
   const s = `${path || ""} ${name || ""}`.toLowerCase();
+  const sSenzaPecConvoc = `${String(path || "").replace(/01_convocazioni_consiglio_commissioni/gi, "")} ${name || ""}`.toLowerCase();
   if (/polizia\s*locale|vigilanz|comandante|cerbero|sanzion/.test(s)) return "Polizia Locale";
-  if (/finanziar|tribut|bilanci|ragioneri|economat|tari\b|imu\b|rendicont|revisor/.test(s)) return "Area Finanziaria";
+  if (/finanziar|tribut|bilanci|ragioneri|economat|tari\b|imu\b|rendicont|revisor|movimentazion|capitolo\s+(entrata|spesa)|fcde|preconsuntiv/.test(s)) return "Area Finanziaria";
   if (/tecnic|ll\.?\s*pp|lavori\s*pubblic|urbanist|edilizi|manutenz|idric|fognar|ambiente|rifiut|demani|scia\b|pdc\b/.test(s)) return "Area Tecnica";
   if (/amministrativ|anagraf|stato\s*civile|elettoral|protocoll|affari\s*generali|personale|concors/.test(s)) return "Area Amministrativa";
-  if (/sindac|segretari|consiglio|giunta/.test(s)) return "Sindaco / Segreteria";
+  if (/sindac|segretari|consiglio|giunta/.test(sSenzaPecConvoc)) return "Sindaco / Segreteria";
   return "Non indicato";
 }
 

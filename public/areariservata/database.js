@@ -95,7 +95,38 @@
     return m ? m[1] : "";
   }
 
+  function estraiLabelPecFolder(folderPath) {
+    const leaf = String(folderPath || "").split("/").filter(Boolean).pop() || "";
+    const senzaHash = leaf.replace(/_[0-9a-f]{6}$/i, "");
+    let resto = senzaHash;
+    let dataStr = "";
+    let protStr = "";
+
+    const mData = resto.match(/^(\d{4}-\d{2}-\d{2})_?/);
+    if (mData) {
+      dataStr = mData[1];
+      resto = resto.slice(mData[0].length);
+    }
+    const mProt = resto.match(/^Prot(\d+)_?/i);
+    if (mProt) {
+      protStr = `Prot. ${mProt[1]}`;
+      resto = resto.slice(mProt[0].length);
+    }
+    const oggetto = resto.replace(/[-_]+/g, " ").trim();
+    const oggettoCap = oggetto ? oggetto.charAt(0).toUpperCase() + oggetto.slice(1) : "";
+    const parti = [dataStr, protStr, oggettoCap].filter(Boolean);
+    return parti.length ? `PEC · ${parti.join(" · ")}` : `PEC · ${leaf}`;
+  }
+
   function estraiInfoAtto(f) {
+    const folder = String(f.folder || "");
+    if (/10_pec_legalmail\//i.test(folder) || /10_pec_legalmail\//i.test(String(f.path || ""))) {
+      return {
+        key: `pec:${folder}`,
+        label: estraiLabelPecFolder(folder)
+      };
+    }
+
     const name = String(f.name || "");
     const lower = name.toLowerCase();
 
