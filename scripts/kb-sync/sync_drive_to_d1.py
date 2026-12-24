@@ -17,7 +17,8 @@ CF_API_TOKEN = os.environ["CF_API_TOKEN"]
 CF_D1_DATABASE_ID = os.environ["CF_D1_DATABASE_ID"]
 
 RCLONE_REMOTE = os.environ.get("RCLONE_REMOTE", "gdrive_kb")
-SRC_FOLDER = f"{RCLONE_REMOTE}:KB_GREZZI"
+RCLONE_PATH = os.environ.get("RCLONE_PATH", "").strip().lstrip("/")
+SRC_FOLDER = f"{RCLONE_REMOTE}:{RCLONE_PATH}"
 DST_FOLDER = f"{RCLONE_REMOTE}:KB_PRONTI"
 
 STATE_FILE = Path("state/processed_files.json")
