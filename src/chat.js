@@ -129,8 +129,61 @@ function costruisciQueryFts(testo) {
   return unici.map((t) => `"${t}"*`).join(" OR ");
 }
 
-function rifinisciRispostaChat(rispostaGrezza, maxChars = 750, inInglese = false, isApprofondimento = false) {
-  let testo = validaRispostaChat(rispostaGrezza, maxChars + 200);
+const DOMINI_LINK_WHITELIST = new Set([
+  "comune.parghelia.vv.it",
+  "www.comune.parghelia.vv.it",
+  "maps.google.com",
+  "www.google.com"
+]);
+
+function isUrlInWhitelist(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return false;
+    if (parsed.username || parsed.password) return false;
+    return DOMINI_LINK_WHITELIST.has(parsed.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+function estraiUrlDaTesto(testo, targetSet) {
+  const matches = String(testo || "").match(/https?:\/\/[^\s)>\]"']+/gi) || [];
+  for (const raw of matches) {
+    const pulito = raw.replace(/[.,;:!?]+$/, "");
+    try {
+      const u = new URL(pulito);
+      if ((u.protocol === "https:" || u.protocol === "http:") && !u.username && !u.password) {
+        targetSet.add(u.toString());
+        targetSet.add(pulito);
+      }
+    } catch {
+      // Ignora URL non validi
+    }
+  }
+}
+
+function filtraLinkMarkdown(testo, urlAmmessi) {
+  return String(testo || "").replace(
+    /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
+    (match, label, rawUrl) => {
+      const pulito = String(rawUrl || "").trim();
+      if ((urlAmmessi && urlAmmessi.has(pulito)) || isUrlInWhitelist(pulito)) {
+        return `[${label}](${pulito})`;
+      }
+      return label;
+    }
+  );
+}
+
+function rifinisciRispostaChat(
+  rispostaGrezza,
+  maxChars = 750,
+  inInglese = false,
+  isApprofondimento = false,
+  urlAmmessi = null
+) {
+  let testo = filtraLinkMarkdown(validaRispostaChat(rispostaGrezza, maxChars + 200), urlAmmessi);
   const rxInvito = inInglese
     ? /would you like more details|want me to elaborate/i
     : /vuoi che approfondisca/i;
@@ -284,7 +337,13 @@ export async function handleChatPost(request, env) {
     // Ricostruisce la cronologia pulita (sia user che assistant)
     const historyPulita = Array.isArray(body.history)
       ? body.history
-          .filter((m) => m && (m.role === "user" || m.role === "assistant") && !contieneTentativoInjection(m.content))
+          .filter(
+            (m) =>
+              m &&
+              (m.role === "user" || m.role === "assistant") &&
+              typeof m.content === "string" &&
+              !contieneTentativoInjection(m.content)
+          )
           .slice(-6)
           .map((m) => ({
             role: m.role,
@@ -324,6 +383,7 @@ export async function handleChatPost(request, env) {
 
     let contestoSelezionato = "";
     let trovatoInArchivio = false;
+    const urlAmmessi = new Set();
 
     if (!domandaInglese) {
       // 1. Ricerca mirata su kb_chunks_fts: recupera più chunk (12 invece di 5) quando si chiede un approfondimento
@@ -344,6 +404,10 @@ export async function handleChatPost(request, env) {
 
           if (chunks && chunks.length > 0) {
             trovatoInArchivio = true;
+            for (const c of chunks) {
+              if (c.url_fonte) estraiUrlDaTesto(c.url_fonte, urlAmmessi);
+              estraiUrlDaTesto(c.contenuto, urlAmmessi);
+            }
             contestoSelezionato = chunks
               .map((c) => {
                 const titoloPulito = sanitizzaTestoPerPrompt(c.titolo, 160);
@@ -373,6 +437,7 @@ export async function handleChatPost(request, env) {
           if (sel.punteggioMassimo > 0) {
             trovatoInArchivio = true;
             contestoSelezionato = sel.testo;
+            estraiUrlDaTesto(contestoSelezionato, urlAmmessi);
           }
         } catch {
           trovatoInArchivio = false;
@@ -464,11 +529,16 @@ export async function handleChatPost(request, env) {
       aiResp?.response,
       isApprofondimento ? 1350 : 750,
       domandaInglese,
-      isApprofondimento
+      isApprofondimento,
+      urlAmmessi
     );
 
     return Response.json({ ok: true, reply, mostraApprofondisci });
   } catch (err) {
-    return Response.json({ ok: false, errore: "Errore chat: " + err.message }, { status: 500 });
+    console.error("[chat] Errore imprevisto:", err?.message || "errore sconosciuto");
+    return Response.json(
+      { ok: false, errore: "Si è verificato un errore temporaneo. Riprova tra poco." },
+      { status: 500 }
+    );
   }
 }

@@ -574,7 +574,17 @@ if ("serviceWorker" in navigator) {
     return escaped
       .replace(
         /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
-        '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>'
+        (_, label, rawUrl) => {
+          try {
+            const parsed = new URL(rawUrl.replace(/&amp;/g, "&"));
+            if ((parsed.protocol !== "https:" && parsed.protocol !== "http:") || parsed.username || parsed.password) {
+              return label;
+            }
+            return `<a href="${escapeHtml(parsed.toString())}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+          } catch {
+            return label;
+          }
+        }
       )
       .replace(/\n/g, "<br>");
   }
