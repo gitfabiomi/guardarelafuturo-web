@@ -20,13 +20,30 @@
           <div id="drive-aggiornamento" class="meta-line"></div>
         </div>
       </div>
+
+      <div id="drive-macro-chips" class="drive-chips" role="tablist" aria-label="Macro-categorie archivio">
+        <button type="button" class="drive-chip active" data-macro="tutte">Tutte</button>
+        <button type="button" class="drive-chip" data-macro="delibere_cc">Delibere Consiglio</button>
+        <button type="button" class="drive-chip" data-macro="delibere_gc">Delibere Giunta</button>
+        <button type="button" class="drive-chip" data-macro="pec">PEC/Legalmail</button>
+        <button type="button" class="drive-chip" data-macro="fascicoli">Fascicoli/Altro</button>
+        <button type="button" class="drive-chip drive-chip-servizio" data-macro="kb_servizio">KB/Servizio</button>
+      </div>
+
       <div class="drive-toolbar">
-        <input type="search" id="drive-cerca" class="cerca drive-search" placeholder="Cerca per nome file o percorso..." aria-label="Cerca file" />
-        <select id="drive-filtro-folder" class="drive-select" aria-label="Filtra per cartella">
-          <option value="tutte">Tutte le cartelle</option>
-        </select>
+        <input type="search" id="drive-cerca" class="cerca drive-search" placeholder="Cerca per nome file, numero atto, anno o percorso..." aria-label="Cerca file" />
         <label class="checkbox-label drive-json-toggle"><input type="checkbox" id="drive-mostra-json" /> Mostra metadati JSON</label>
       </div>
+
+      <details class="drive-advanced">
+        <summary>Filtro avanzato: Cartella esatta</summary>
+        <div class="drive-advanced-body">
+          <input type="search" id="drive-filtro-folder" list="drive-folder-list" class="cerca" style="margin:0; flex:1 1 240px;" placeholder="Digita o scegli una cartella esatta..." aria-label="Cartella esatta" />
+          <datalist id="drive-folder-list"></datalist>
+          <button type="button" id="btn-drive-reset-folder" class="btn btn-sec btn-sm">Pulisci cartella</button>
+        </div>
+      </details>
+
       <div id="lista-drive"></div>
       <div id="drive-paginazione" class="actions hidden" style="justify-content:space-between; align-items:center; margin-top:10px;">
         <button type="button" id="btn-drive-prev" class="btn btn-sec btn-sm">← Precedente</button>

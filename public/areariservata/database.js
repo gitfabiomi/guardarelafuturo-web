@@ -5,7 +5,18 @@
   let cache = [];
   let pagina = 1;
   let totalPages = 1;
+  let macroAttiva = "tutte";
   let searchTimer = null;
+  let folderTimer = null;
+
+  const MACRO_LABELS = {
+    tutte: "Tutte",
+    delibere_cc: "Delibere Consiglio",
+    delibere_gc: "Delibere Giunta",
+    pec: "PEC/Legalmail",
+    fascicoli: "Fascicoli/Altro",
+    kb_servizio: "KB/Servizio"
+  };
 
   function isDriveUrlValido(rawUrl) {
     const val = String(rawUrl || "").trim();
@@ -56,15 +67,108 @@
     return m ? m[1] : "";
   }
 
-  function aggiornaCartelle(folders) {
-    const sel = el("drive-filtro-folder");
-    const attuale = sel.value || "tutte";
-    sel.innerHTML = '<option value="tutte">Tutte le cartelle</option>' +
-      folders.map((f) => `<option value="${esc(f)}">${esc(f)}</option>`).join("");
-    if (folders.includes(attuale)) sel.value = attuale;
+  // Raggruppamento logico per atto (organo + numero + anno / registro) derivato dai record
+  function estraiInfoAtto(f) {
+    const name = String(f.name || "");
+    const lower = name.toLowerCase();
+
+    const mReg = name.match(/_(\d{7,9})_/);
+    const registro = mReg ? mReg[1] : "";
+
+    let organo = "";
+    if (/c\.?\s*c\.?|consiglio|deliberadic\.c|delibera_cc/.test(lower)) organo = "C.C.";
+    else if (/g\.?\s*c\.?|g\.?\s*m\.?|giunta|deliberadig\.|delibera_gc|delibera_gm/.test(lower)) organo = "G.C.";
+
+    const mNumAnno = lower.match(/(?:nr|n|cc|gc|gm|delib)[^0-9]{0,5}(\d{1,4})[-_/\.](20\d{2})/);
+    const numero = mNumAnno ? String(Number(mNumAnno[1])) : "";
+    const anno = mNumAnno ? mNumAnno[2] : estraiAnno(f);
+
+    if (registro) {
+      const label = (organo && numero && anno)
+        ? `Delibera ${organo} n. ${numero}/${anno} · Reg. ${registro}`
+        : `Atto · Registro ${registro}${anno ? ` (${anno})` : ""}`;
+      return { key: `reg:${registro}`, label };
+    }
+    if (organo && numero && anno) {
+      return {
+        key: `atto:${organo}:${numero}:${anno}`,
+        label: `Delibera ${organo} n. ${numero}/${anno}`
+      };
+    }
+    return null;
   }
 
-  function render(totale, ultimoAggiornamento) {
+  function raggruppaPerAtto(files) {
+    const gruppi = new Map();
+    const singoli = [];
+
+    for (const f of files) {
+      const info = estraiInfoAtto(f);
+      if (!info) {
+        singoli.push(f);
+        continue;
+      }
+      if (!gruppi.has(info.key)) {
+        gruppi.set(info.key, { label: info.label, files: [] });
+      }
+      gruppi.get(info.key).files.push(f);
+    }
+
+    const righe = [];
+    for (const g of gruppi.values()) {
+      if (g.files.length >= 2) {
+        righe.push({ tipo: "gruppo", label: g.label, files: g.files });
+      } else {
+        righe.push({ tipo: "singolo", file: g.files[0] });
+      }
+    }
+    for (const f of singoli) {
+      righe.push({ tipo: "singolo", file: f });
+    }
+    return righe;
+  }
+
+  function renderRigaFile(f) {
+    const linkValido = isDriveUrlValido(f.drive_url);
+    const ico = iconaFile(f.mime_type, f.name);
+    const tipo = tipoFileBreve(f.mime_type, f.name);
+    const anno = estraiAnno(f);
+    const dataMod = f.mod_time ? Area.formatData(f.mod_time) : "—";
+    return `<div class="ev drive-row">
+      <span class="ev-ico" aria-hidden="true">${ico}</span>
+      <div class="ev-txt">
+        <strong>${esc(f.name)}</strong>
+        <div class="drive-badges">
+          <span class="drive-badge drive-badge-tipo">${esc(tipo)}</span>
+          ${anno ? `<span class="drive-badge">${esc(anno)}</span>` : ""}
+          <span class="drive-badge">${esc(formatBytes(f.size))}</span>
+          <span class="drive-badge">${esc(dataMod)}</span>
+          ${f.folder ? `<span class="drive-badge drive-badge-folder">${esc(f.folder)}</span>` : ""}
+        </div>
+      </div>
+      ${linkValido ? `<a class="btn btn-sm drive-open-btn" href="${esc(f.drive_url)}" target="_blank" rel="noopener noreferrer">Apri su Drive ↗</a>` : ""}
+    </div>`;
+  }
+
+  function aggiornaChipCounts(macroCounts) {
+    document.querySelectorAll("#drive-macro-chips .drive-chip").forEach((btn) => {
+      const m = btn.dataset.macro;
+      const base = MACRO_LABELS[m] || m;
+      const count = macroCounts && typeof macroCounts[m] === "number" ? ` (${macroCounts[m]})` : "";
+      btn.textContent = `${base}${count}`;
+      btn.classList.toggle("active", m === macroAttiva);
+      btn.setAttribute("aria-selected", String(m === macroAttiva));
+    });
+  }
+
+  function aggiornaCartelle(folders) {
+    const datalist = el("drive-folder-list");
+    if (!datalist) return;
+    datalist.innerHTML = folders.map((f) => `<option value="${esc(f)}"></option>`).join("");
+  }
+
+  function render(totale, ultimoAggiornamento, macroCounts) {
+    aggiornaChipCounts(macroCounts);
     el("drive-conta").textContent = `(${totale} file · pag. ${pagina}/${totalPages})`;
     el("drive-aggiornamento").textContent = ultimoAggiornamento
       ? `Ultimo aggiornamento indice: ${Area.formatData(ultimoAggiornamento)}`
@@ -81,30 +185,22 @@
     }
 
     if (!cache.length) {
-      el("lista-drive").innerHTML = '<div class="vuoto">Nessun file trovato nell\'indice.</div>';
+      el("lista-drive").innerHTML = '<div class="vuoto">Nessun file trovato per i filtri selezionati.</div>';
       return;
     }
 
-    el("lista-drive").innerHTML = cache.map((f) => {
-      const linkValido = isDriveUrlValido(f.drive_url);
-      const ico = iconaFile(f.mime_type, f.name);
-      const tipo = tipoFileBreve(f.mime_type, f.name);
-      const anno = estraiAnno(f);
-      const dataMod = f.mod_time ? Area.formatData(f.mod_time) : "—";
-      return `<div class="ev drive-row">
-        <span class="ev-ico" aria-hidden="true">${ico}</span>
-        <div class="ev-txt">
-          <strong>${esc(f.name)}</strong>
-          <div class="drive-badges">
-            <span class="drive-badge drive-badge-tipo">${esc(tipo)}</span>
-            ${anno ? `<span class="drive-badge">${esc(anno)}</span>` : ""}
-            <span class="drive-badge">${esc(formatBytes(f.size))}</span>
-            <span class="drive-badge">${esc(dataMod)}</span>
-            ${f.folder ? `<span class="drive-badge drive-badge-folder">${esc(f.folder)}</span>` : ""}
+    const righe = raggruppaPerAtto(cache);
+    el("lista-drive").innerHTML = righe.map((r) => {
+      if (r.tipo === "gruppo") {
+        return `<div class="drive-group-card">
+          <div class="drive-group-head">
+            <strong>📎 ${esc(r.label)}</strong>
+            <span class="drive-badge drive-badge-tipo">${r.files.length} file</span>
           </div>
-        </div>
-        ${linkValido ? `<a class="btn btn-sm drive-open-btn" href="${esc(f.drive_url)}" target="_blank" rel="noopener noreferrer">Apri su Drive ↗</a>` : ""}
-      </div>`;
+          ${r.files.map(renderRigaFile).join("")}
+        </div>`;
+      }
+      return renderRigaFile(r.file);
     }).join("");
   }
 
@@ -113,12 +209,13 @@
     const params = new URLSearchParams({
       page: String(pagina),
       limit: "50",
+      macro: macroAttiva,
       includeJson: el("drive-mostra-json")?.checked ? "1" : "0"
     });
     const q = el("drive-cerca").value.trim();
-    const folder = el("drive-filtro-folder").value;
+    const folder = el("drive-filtro-folder").value.trim();
     if (q) params.set("q", q);
-    if (folder && folder !== "tutte") params.set("folder", folder);
+    if (folder) params.set("folder", folder);
 
     try {
       const res = await fetch(`/api/admin/drive?${params.toString()}`, { cache: "no-store" });
@@ -135,17 +232,32 @@
       pagina = Number(data.page || 1);
       totalPages = Number(data.totalPages || 1);
       aggiornaCartelle(Array.isArray(data.folders) ? data.folders : []);
-      render(Number(data.totale || 0), data.ultimoAggiornamento || null);
+      render(Number(data.totale || 0), data.ultimoAggiornamento || null, data.macroCounts || null);
     } catch {
       Area.toast("Errore di rete durante il caricamento.", true);
     }
   }
 
+  el("drive-macro-chips").addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-macro]");
+    if (!btn) return;
+    macroAttiva = btn.dataset.macro || "tutte";
+    el("drive-filtro-folder").value = "";
+    caricaDrive(1);
+  });
+
   el("drive-cerca").addEventListener("input", () => {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => caricaDrive(1), 250);
   });
-  el("drive-filtro-folder").addEventListener("change", () => caricaDrive(1));
+  el("drive-filtro-folder").addEventListener("input", () => {
+    clearTimeout(folderTimer);
+    folderTimer = setTimeout(() => caricaDrive(1), 300);
+  });
+  el("btn-drive-reset-folder").addEventListener("click", () => {
+    el("drive-filtro-folder").value = "";
+    caricaDrive(1);
+  });
   el("drive-mostra-json")?.addEventListener("change", () => caricaDrive(1));
   el("btn-drive-prev").addEventListener("click", () => {
     if (pagina > 1) caricaDrive(pagina - 1);

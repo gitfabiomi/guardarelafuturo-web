@@ -107,12 +107,43 @@ export async function handleAdminKbGet(request, url, env) {
   }
 }
 
+const SQL_IS_TECNICA =
+  "(LOWER(path) LIKE '%kb_chatbot%' OR LOWER(path) LIKE '%albo_parghelia_archivio/_indice%' OR LOWER(path) LIKE '%/_indice/%' OR LOWER(path) LIKE '%da_sistemare%')";
+
+const SQL_IS_CC =
+  "(LOWER(path) LIKE '%consiglio%' OR LOWER(name) LIKE '%c.c%' OR LOWER(name) LIKE '%c.cnr%' OR LOWER(name) LIKE '%deliberadic.c%' OR LOWER(name) LIKE '%delibera_cc%')";
+
+const SQL_IS_GC =
+  "(LOWER(path) LIKE '%giunta%' OR LOWER(name) LIKE '%g.c%' OR LOWER(name) LIKE '%g.m%' OR LOWER(name) LIKE '%deliberadig.%' OR LOWER(name) LIKE '%delibera_gc%' OR LOWER(name) LIKE '%delibera_gm%')";
+
+const SQL_IS_PEC =
+  "(LOWER(path) LIKE '%pec%' OR LOWER(path) LIKE '%legalmail%')";
+
+function sqlCondizioneMacro(macro) {
+  switch (macro) {
+    case "kb_servizio":
+      return SQL_IS_TECNICA;
+    case "delibere_cc":
+      return `(NOT ${SQL_IS_TECNICA} AND ${SQL_IS_CC})`;
+    case "delibere_gc":
+      return `(NOT ${SQL_IS_TECNICA} AND NOT ${SQL_IS_CC} AND ${SQL_IS_GC})`;
+    case "pec":
+      return `(NOT ${SQL_IS_TECNICA} AND NOT ${SQL_IS_CC} AND NOT ${SQL_IS_GC} AND ${SQL_IS_PEC})`;
+    case "fascicoli":
+      return `(NOT ${SQL_IS_TECNICA} AND NOT ${SQL_IS_CC} AND NOT ${SQL_IS_GC} AND NOT ${SQL_IS_PEC})`;
+    default:
+      // Vista pubblica/predefinita: esclude sempre le cartelle tecniche
+      return `NOT ${SQL_IS_TECNICA}`;
+  }
+}
+
 export async function handleAdminDriveGet(request, url, env) {
   const sessione = await verificaAdmin(request, env);
   if (!sessione) return Response.json({ ok: false, errore: "Non autorizzato" }, { status: 401 });
 
   const q = String(url.searchParams.get("q") || "").trim().slice(0, 120);
   const folder = String(url.searchParams.get("folder") || "").trim().slice(0, 200);
+  const macro = String(url.searchParams.get("macro") || "tutte").trim().toLowerCase();
   const includeJson = url.searchParams.get("includeJson") === "1";
   const pageRaw = Number(url.searchParams.get("page") || 1);
   const limitRaw = Number(url.searchParams.get("limit") || 50);
@@ -125,6 +156,8 @@ export async function handleAdminDriveGet(request, url, env) {
   if (!includeJson) {
     condizioni.push("name NOT LIKE '%_metadati.json'");
   }
+  condizioni.push(sqlCondizioneMacro(macro));
+
   if (q) {
     const like = `%${q}%`;
     condizioni.push("(name LIKE ? OR path LIKE ?)");
@@ -136,6 +169,7 @@ export async function handleAdminDriveGet(request, url, env) {
   }
 
   const whereSql = condizioni.length ? `WHERE ${condizioni.join(" AND ")}` : "";
+  const whereBaseJson = includeJson ? "1=1" : "name NOT LIKE '%_metadati.json'";
 
   try {
     const countRow = await env.DB.prepare(`SELECT COUNT(*) AS totale FROM drive_files ${whereSql}`)
@@ -149,15 +183,30 @@ export async function handleAdminDriveGet(request, url, env) {
     const rowsRes = await env.DB.prepare(
       `SELECT id, name, path, folder, mime_type, size, mod_time, drive_url, updated_at
        FROM drive_files ${whereSql}
-       ORDER BY folder ASC, name ASC
+       ORDER BY mod_time DESC, name ASC
        LIMIT ? OFFSET ?`
     )
       .bind(...params, limit, offset)
       .all();
 
+    const foldersWhere = macro === "kb_servizio"
+      ? `WHERE ${whereBaseJson} AND ${SQL_IS_TECNICA}`
+      : `WHERE ${whereBaseJson} AND NOT ${SQL_IS_TECNICA}`;
     const foldersRes = await env.DB.prepare(
-      "SELECT DISTINCT folder FROM drive_files WHERE folder IS NOT NULL AND TRIM(folder) != '' ORDER BY folder ASC"
+      `SELECT DISTINCT folder FROM drive_files ${foldersWhere} AND folder IS NOT NULL AND TRIM(folder) != '' ORDER BY folder ASC`
     ).all();
+
+    const countsRow = await env.DB.prepare(
+      `SELECT
+         SUM(CASE WHEN NOT ${SQL_IS_TECNICA} THEN 1 ELSE 0 END) AS tutte,
+         SUM(CASE WHEN NOT ${SQL_IS_TECNICA} AND ${SQL_IS_CC} THEN 1 ELSE 0 END) AS delibere_cc,
+         SUM(CASE WHEN NOT ${SQL_IS_TECNICA} AND NOT ${SQL_IS_CC} AND ${SQL_IS_GC} THEN 1 ELSE 0 END) AS delibere_gc,
+         SUM(CASE WHEN NOT ${SQL_IS_TECNICA} AND NOT ${SQL_IS_CC} AND NOT ${SQL_IS_GC} AND ${SQL_IS_PEC} THEN 1 ELSE 0 END) AS pec,
+         SUM(CASE WHEN NOT ${SQL_IS_TECNICA} AND NOT ${SQL_IS_CC} AND NOT ${SQL_IS_GC} AND NOT ${SQL_IS_PEC} THEN 1 ELSE 0 END) AS fascicoli,
+         SUM(CASE WHEN ${SQL_IS_TECNICA} THEN 1 ELSE 0 END) AS kb_servizio
+       FROM drive_files
+       WHERE ${whereBaseJson}`
+    ).first();
 
     const lastRow = await env.DB.prepare("SELECT MAX(updated_at) AS ultimo FROM drive_files").first();
 
@@ -168,6 +217,15 @@ export async function handleAdminDriveGet(request, url, env) {
       page,
       limit,
       totalPages,
+      macro,
+      macroCounts: {
+        tutte: Number(countsRow?.tutte || 0),
+        delibere_cc: Number(countsRow?.delibere_cc || 0),
+        delibere_gc: Number(countsRow?.delibere_gc || 0),
+        pec: Number(countsRow?.pec || 0),
+        fascicoli: Number(countsRow?.fascicoli || 0),
+        kb_servizio: Number(countsRow?.kb_servizio || 0)
+      },
       folders: (foldersRes.results || []).map((r) => r.folder),
       ultimoAggiornamento: lastRow?.ultimo || null
     });
@@ -180,6 +238,8 @@ export async function handleAdminDriveGet(request, url, env) {
         page: 1,
         limit,
         totalPages: 1,
+        macro,
+        macroCounts: { tutte: 0, delibere_cc: 0, delibere_gc: 0, pec: 0, fascicoli: 0, kb_servizio: 0 },
         folders: [],
         ultimoAggiornamento: null
       });
