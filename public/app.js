@@ -642,7 +642,7 @@ if ("serviceWorker" in navigator) {
 
   async function inviaRichiestaChat(text, opzioni = {}) {
     const en = linguaCorrente() === "en";
-    const testoPulito = String(text || "").trim().slice(0, 350);
+    const testoPulito = String(text || "").trim().slice(0, 800);
     const approfondimentoTestuale = !opzioni.approfondisci && isConfermaOApprofondimento(testoPulito);
     const isApprofondimento = Boolean(opzioni.approfondisci) || approfondimentoTestuale;
 
@@ -693,7 +693,10 @@ if ("serviceWorker" in navigator) {
       messagesBox.scrollTop = messagesBox.scrollHeight;
 
       if (data?.ok && data?.reply) {
-        const replyPerStorico = rimuoviInvitoFinale(reply);
+        const replyPerStorico = rimuoviInvitoFinale(reply)
+          .replace(/\[([^\]]+)\]\([^)\s]*\)?/g, "$1")
+          .replace(/https?:\/\/\S+/gi, "")
+          .trim();
         ultimaRispostaBot = isApprofondimento && ultimaRispostaBot
           ? `${ultimaRispostaBot}\n${replyPerStorico}`.slice(-750)
           : replyPerStorico.slice(0, 750);
