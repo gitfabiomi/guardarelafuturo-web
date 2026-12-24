@@ -5,21 +5,36 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="robots" content="noindex, nofollow" />
   <meta name="theme-color" content="#1b2f5c" />
-  <title>Database – Area riservata</title>
+  <title>Database Drive – Area riservata</title>
   <link rel="stylesheet" href="/style.css" />
   <link rel="stylesheet" href="/areariservata/area.css" />
 </head>
-<body class="area" data-titolo="Database">
+<body class="area">
   <header class="area-bar" id="area-bar"></header>
   <main class="area-main">
-    <h1 class="sr-only">Database</h1>
-    <section class="card pagina-vuota">
-      <div class="grande">🗄️</div>
-      <h2>Database</h2>
-      <div>Sezione in preparazione: qui integreremo il database.</div>
+    <h1 class="sr-only">Archivio Google Drive</h1>
+    <section class="card" aria-labelledby="drive-titolo">
+      <div class="form-titolo" style="flex-wrap:wrap; margin-bottom:10px;">
+        <div>
+          <h2 id="drive-titolo" style="margin:0;">Archivio Google Drive <span id="drive-conta" class="meta-line"></span></h2>
+          <div id="drive-aggiornamento" class="meta-line"></div>
+        </div>
+      </div>
+      <div style="display:grid; grid-template-columns:1fr auto; gap:8px; margin-bottom:10px;">
+        <input type="search" id="drive-cerca" class="cerca" style="margin-bottom:0;" placeholder="Cerca per nome file o percorso..." aria-label="Cerca file" />
+        <select id="drive-filtro-folder" aria-label="Filtra per cartella" style="width:auto; margin:0;">
+          <option value="tutte">Tutte le cartelle</option>
+        </select>
+      </div>
+      <div id="lista-drive"></div>
+      <div id="drive-paginazione" class="actions hidden" style="justify-content:space-between; align-items:center; margin-top:10px;">
+        <button type="button" id="btn-drive-prev" class="btn btn-sec btn-sm">← Precedente</button>
+        <span id="drive-pag-info" class="meta-line"></span>
+        <button type="button" id="btn-drive-next" class="btn btn-sec btn-sm">Successiva →</button>
+      </div>
     </section>
   </main>
   <script src="/areariservata/area.js"></script>
-  <script src="/areariservata/vuota.js"></script>
+  <script src="/areariservata/database.js"></script>
 </body>
 </html>

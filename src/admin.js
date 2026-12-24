@@ -107,6 +107,84 @@ export async function handleAdminKbGet(request, url, env) {
   }
 }
 
+export async function handleAdminDriveGet(request, url, env) {
+  const sessione = await verificaAdmin(request, env);
+  if (!sessione) return Response.json({ ok: false, errore: "Non autorizzato" }, { status: 401 });
+
+  const q = String(url.searchParams.get("q") || "").trim().slice(0, 120);
+  const folder = String(url.searchParams.get("folder") || "").trim().slice(0, 200);
+  const pageRaw = Number(url.searchParams.get("page") || 1);
+  const limitRaw = Number(url.searchParams.get("limit") || 50);
+  const pageReq = Number.isInteger(pageRaw) && pageRaw >= 1 ? pageRaw : 1;
+  const limit = Number.isInteger(limitRaw) && limitRaw >= 1 ? Math.min(limitRaw, 100) : 50;
+
+  const condizioni = [];
+  const params = [];
+
+  if (q) {
+    const like = `%${q}%`;
+    condizioni.push("(name LIKE ? OR path LIKE ?)");
+    params.push(like, like);
+  }
+  if (folder && folder !== "tutte") {
+    condizioni.push("folder = ?");
+    params.push(folder);
+  }
+
+  const whereSql = condizioni.length ? `WHERE ${condizioni.join(" AND ")}` : "";
+
+  try {
+    const countRow = await env.DB.prepare(`SELECT COUNT(*) AS totale FROM drive_files ${whereSql}`)
+      .bind(...params)
+      .first();
+    const totale = Number(countRow?.totale || 0);
+    const totalPages = Math.max(1, Math.ceil(totale / limit));
+    const page = Math.min(pageReq, totalPages);
+    const offset = (page - 1) * limit;
+
+    const rowsRes = await env.DB.prepare(
+      `SELECT id, name, path, folder, mime_type, size, mod_time, drive_url, updated_at
+       FROM drive_files ${whereSql}
+       ORDER BY folder ASC, name ASC
+       LIMIT ? OFFSET ?`
+    )
+      .bind(...params, limit, offset)
+      .all();
+
+    const foldersRes = await env.DB.prepare(
+      "SELECT DISTINCT folder FROM drive_files WHERE folder IS NOT NULL AND TRIM(folder) != '' ORDER BY folder ASC"
+    ).all();
+
+    const lastRow = await env.DB.prepare("SELECT MAX(updated_at) AS ultimo FROM drive_files").first();
+
+    return Response.json({
+      ok: true,
+      files: rowsRes.results || [],
+      totale,
+      page,
+      limit,
+      totalPages,
+      folders: (foldersRes.results || []).map((r) => r.folder),
+      ultimoAggiornamento: lastRow?.ultimo || null
+    });
+  } catch (err) {
+    if (String(err?.message || "").includes("no such table")) {
+      return Response.json({
+        ok: true,
+        files: [],
+        totale: 0,
+        page: 1,
+        limit,
+        totalPages: 1,
+        folders: [],
+        ultimoAggiornamento: null
+      });
+    }
+    console.error("[admin/drive] Errore lettura drive_files:", err?.message || "errore sconosciuto");
+    return Response.json({ ok: false, errore: "Errore lettura indice Google Drive." }, { status: 500 });
+  }
+}
+
 export async function handleAdminGet(request, env) {
   const sessione = await verificaAdmin(request, env);
   if (!sessione) return Response.json({ ok: false, errore: "Non autorizzato" }, { status: 401 });

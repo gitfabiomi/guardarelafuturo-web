@@ -171,10 +171,73 @@ def carica_su_d1(doc_slug, categoria, titolo, fonte, parole_chiave, blocchi):
         )
 
 
+def assicura_tabella_drive_files():
+    d1_query(
+        """CREATE TABLE IF NOT EXISTS drive_files (
+           id TEXT PRIMARY KEY,
+           name TEXT NOT NULL,
+           path TEXT NOT NULL,
+           folder TEXT NOT NULL DEFAULT '',
+           mime_type TEXT NOT NULL DEFAULT '',
+           size INTEGER NOT NULL DEFAULT 0,
+           mod_time TEXT NOT NULL DEFAULT '',
+           drive_url TEXT DEFAULT '',
+           updated_at TEXT NOT NULL
+        )"""
+    )
+    d1_query("CREATE INDEX IF NOT EXISTS idx_drive_files_folder ON drive_files (folder)")
+    d1_query("CREATE INDEX IF NOT EXISTS idx_drive_files_name ON drive_files (name)")
+
+
+def sincronizza_drive_files_d1(files):
+    assicura_tabella_drive_files()
+    adesso = datetime.now(timezone.utc).isoformat()
+    remote_ids = set()
+
+    for item in files:
+        rel_path = str(item.get("Path") or "").strip()
+        if not rel_path:
+            continue
+        file_id = str(item.get("ID") or rel_path).strip()
+        name = Path(rel_path).name
+        parent = Path(rel_path).parent
+        folder = str(parent) if str(parent) != "." else "Archivio"
+        mime_type = str(item.get("MimeType") or "").strip()
+        size = int(item.get("Size") or 0)
+        mod_time = str(item.get("ModTime") or "").strip()
+        drive_url = f"https://drive.google.com/file/d/{file_id}/view" if item.get("ID") else ""
+
+        remote_ids.add(file_id)
+        d1_query(
+            """INSERT INTO drive_files
+               (id, name, path, folder, mime_type, size, mod_time, drive_url, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(id) DO UPDATE SET
+                 name = excluded.name,
+                 path = excluded.path,
+                 folder = excluded.folder,
+                 mime_type = excluded.mime_type,
+                 size = excluded.size,
+                 mod_time = excluded.mod_time,
+                 drive_url = excluded.drive_url,
+                 updated_at = excluded.updated_at""",
+            [file_id, name, rel_path, folder, mime_type, size, mod_time, drive_url, adesso],
+        )
+
+    esistenti = d1_query("SELECT id FROM drive_files")
+    righe = esistenti.get("result", [{}])[0].get("results", [])
+    da_rimuovere = [r["id"] for r in righe if r.get("id") and r["id"] not in remote_ids]
+    for old_id in da_rimuovere:
+        d1_query("DELETE FROM drive_files WHERE id = ?", [old_id])
+
+    print(f"[DRIVE] Sincronizzati {len(remote_ids)} file su D1 (rimossi {len(da_rimuovere)}).")
+
+
 def main():
     state = load_state()
     raw_list = run_cmd(["rclone", "lsjson", SRC_FOLDER, "--recursive", "--files-only"])
     files = json.loads(raw_list)
+    sincronizza_drive_files_d1(files)
 
     aggiornati = 0
     with tempfile.TemporaryDirectory() as tmpdir:

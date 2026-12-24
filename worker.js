@@ -13,7 +13,8 @@ import {
 import {
   handleAdminGet,
   handleAdminPost,
-  handleAdminKbGet
+  handleAdminKbGet,
+  handleAdminDriveGet
 } from "./src/admin.js";
 import { eseguiPulizia } from "./src/retention.js";
 
@@ -28,6 +29,7 @@ function isPercorsoRiservato(pathname) {
     pathname === "/admin.js" ||
     pathname === "/api/admin" ||
     pathname === "/api/admin/kb" ||
+    pathname === "/api/admin/drive" ||
     pathname === "/api/login" ||
     pathname === "/api/logout" ||
     pathname === "/api/auth" ||
@@ -100,6 +102,8 @@ export default {
       else response = new Response("Method Not Allowed", { status: 405 });
     } else if (url.pathname === "/api/admin/kb" && request.method === "GET") {
       response = await handleAdminKbGet(request, url, env);
+    } else if (url.pathname === "/api/admin/drive" && request.method === "GET") {
+      response = await handleAdminDriveGet(request, url, env);
     } else {
       response = await env.ASSETS.fetch(request);
     }
