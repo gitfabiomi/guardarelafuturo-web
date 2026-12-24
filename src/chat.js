@@ -418,11 +418,14 @@ function rifinisciRispostaChat(
 ) {
   // 1. Controllo leak senza troncamento
   let testo = validaRispostaChat(rispostaGrezza);
-  // 2. Espansione segnaposto deterministici [D1]..[Dn]
+  // 2. Troncamento della prosa PRIMA di espandere i marker [D1]..[Dn] in URL lunghi,
+  //    così gli URL Google Drive non causano mai tagli con "…" a metà elenco
+  testo = troncaConsapevoleDeiLink(testo, maxChars);
+  // 3. Espansione segnaposto deterministici [D1]..[Dn]
   testo = espandiMarkerDrive(testo, driveMarkersMap);
-  // 3. Normalizzazione URL Drive (per ID file) e link relativi
+  // 4. Normalizzazione URL Drive (per ID file) e link relativi
   testo = normalizzaLinkDrive(testo, driveIdsAmmessi, driveLinksByName);
-  // 4. Filtro whitelist / URL ammessi
+  // 5. Filtro whitelist / URL ammessi
   testo = filtraLinkMarkdown(testo, urlAmmessi, driveIdsAmmessi);
 
   const rxInvito = inInglese
@@ -430,15 +433,18 @@ function rifinisciRispostaChat(
     : /vuoi che approfondisca/i;
   const haGiaInvito = rxInvito.test(testo);
 
-  // 5. Troncamento consapevole dei link Markdown
-  testo = troncaConsapevoleDeiLink(testo, maxChars);
-
-  // 6. Sezione Fonti deterministica per i match esatti Drive
+  // 6. Sezione Fonti Drive deterministica e deduplicata per i match esatti Drive
   if (Array.isArray(fontiDriveDeterministiche) && fontiDriveDeterministiche.length > 0) {
-    const mancanti = fontiDriveDeterministiche.filter((f) => f.url && !testo.includes(f.url));
+    const visti = new Set();
+    const mancanti = [];
+    for (const f of fontiDriveDeterministiche) {
+      if (!f?.url || visti.has(f.url)) continue;
+      visti.add(f.url);
+      if (!testo.includes(f.url)) mancanti.push(f);
+    }
     if (mancanti.length > 0) {
       const righeFonti = mancanti
-        .slice(0, 6)
+        .slice(0, 8)
         .map((f) => `- [${f.nome}](${f.url})`)
         .join("\n");
       testo = `${testo}\n\nFonti Drive:\n${righeFonti}`;
@@ -809,7 +815,11 @@ async function recuperaContestoPerQuery(db, query, { isApprofondimento = false, 
   const ftsRes = await cercaChunkKbConSoglia(db, query, limiteChunk, maxChunkChars, ref);
   const blocchiKb = ftsRes?.blocchi || [];
   for (const c of ftsRes?.chunksUsati || []) {
-    if (c.url_fonte) estraiUrlDaTesto(c.url_fonte, stato.urlAmmessi);
+    if (c.url_fonte) {
+      estraiUrlDaTesto(c.url_fonte, stato.urlAmmessi);
+      const driveId = estraiDriveFileId(c.url_fonte);
+      if (driveId) stato.driveIdsAmmessi.add(driveId);
+    }
     estraiUrlDaTesto(c.contenuto, stato.urlAmmessi);
   }
 

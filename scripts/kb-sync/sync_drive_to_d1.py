@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import re
@@ -21,8 +22,83 @@ RCLONE_PATH = os.environ.get("RCLONE_PATH", "").strip().lstrip("/")
 SRC_FOLDER = f"{RCLONE_REMOTE}:{RCLONE_PATH}"
 DST_FOLDER = f"{RCLONE_REMOTE}:KB_PRONTI"
 
+# Perimetro esplicito per l'ingestione automatica del testo in kb_chunks.
+# Le cartelle/file PEC (10_PEC_Legalmail, *.eml, daticert.xml, pec_metadati.json) sono SEMPRE escluse.
+KB_INCLUDE_PREFIXES = tuple(
+    p.strip().lower().strip("/")
+    for p in os.environ.get("KB_INCLUDE_PREFIXES", "KB_PRONTI,KB_GREZZI").split(",")
+    if p.strip()
+)
+KB_EXCLUDED_TOKENS = ("10_pec_legalmail", "kb_chatbot", "/_indice/", "da_sistemare")
+KB_EXCLUDED_FILES = ("daticert.xml", "pec_metadati.json")
+
 STATE_FILE = Path("state/processed_files.json")
 ESTENSIONI_AMMESSE = {".pdf", ".docx", ".txt", ".md"}
+
+
+def is_ammesso_in_kb(rel_path):
+    p = str(rel_path or "").lower().replace("\\", "/")
+    name = Path(p).name
+    if any(tok in p for tok in KB_EXCLUDED_TOKENS):
+        return False
+    if name in KB_EXCLUDED_FILES or name.endswith(".eml") or name.endswith("_metadati.json"):
+        return False
+    if not KB_INCLUDE_PREFIXES:
+        return True
+    return any(p == pref or p.startswith(f"{pref}/") for pref in KB_INCLUDE_PREFIXES)
+
+
+def calcola_sha256(file_path):
+    h = hashlib.sha256()
+    with open(file_path, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def estrai_metadati_atto(rel_path):
+    name = Path(rel_path).name
+    lower = f"{rel_path}".lower()
+    data_atto = ""
+    m_iso = re.search(r"(?:^|\D)(20[12]\d)[-_/](0[1-9]|1[0-2])[-_/](0[1-9]|[12]\d|3[01])(?:\D|$)", name)
+    if m_iso:
+        data_atto = f"{m_iso.group(1)}-{m_iso.group(2)}-{m_iso.group(3)}"
+    else:
+        m_it = re.search(r"(?:^|\D)(0[1-9]|[12]\d|3[01])[-_/](0[1-9]|1[0-2])[-_/](20[12]\d)(?:\D|$)", name)
+        if m_it:
+            data_atto = f"{m_it.group(3)}-{m_it.group(2)}-{m_it.group(1)}"
+
+    m_prot = re.search(r"_(\d{7,9})_|prot[^0-9]{0,5}(\d{3,9})", lower)
+    protocollo = (m_prot.group(1) or m_prot.group(2)) if m_prot else ""
+
+    tipo_atto = "Documento"
+    if "delibera" in lower and ("c.c" in lower or "consiglio" in lower or "_cc_" in lower):
+        tipo_atto = "Delibera C.C."
+    elif "delibera" in lower and ("g.c" in lower or "g.m" in lower or "giunta" in lower or "_gc_" in lower):
+        tipo_atto = "Delibera G.C."
+    elif "determin" in lower:
+        tipo_atto = "Determina"
+    elif "bilanci" in lower or "rendicont" in lower or "variazion" in lower:
+        tipo_atto = "Bilancio"
+    elif "parere" in lower or "revisor" in lower:
+        tipo_atto = "Parere Revisore"
+
+    ufficio = "Non indicato"
+    if re.search(r"finanziar|tribut|bilanci|ragioneri|revisor|fcde|movimentazion", lower):
+        ufficio = "Area Finanziaria"
+    elif re.search(r"tecnic|ll\.?pp|urbanist|edilizi|lavori|idric|fognar|ambiente|rifiut", lower):
+        ufficio = "Area Tecnica"
+    elif re.search(r"polizia|vigilanz|cerbero|sanzion", lower):
+        ufficio = "Polizia Locale"
+    elif re.search(r"amministrativ|anagraf|elettoral|protocoll|personale", lower):
+        ufficio = "Area Amministrativa"
+
+    return {
+        "tipo_atto": tipo_atto,
+        "data_atto": data_atto,
+        "ufficio": ufficio,
+        "protocollo": protocollo,
+    }
 
 
 def run_cmd(cmd):
@@ -159,17 +235,60 @@ def d1_query(sql, params=None):
     return data
 
 
-def carica_su_d1(doc_slug, categoria, titolo, fonte, parole_chiave, blocchi):
+def assicura_colonne_kb_chunks():
+    info = d1_query("PRAGMA table_info(kb_chunks)")
+    righe = info.get("result", [{}])[0].get("results", [])
+    esistenti = {r.get("name") for r in righe}
+    for col in ("drive_file_id", "tipo_atto", "data_atto", "ufficio", "protocollo", "sha256"):
+        if col not in esistenti:
+            d1_query(f"ALTER TABLE kb_chunks ADD COLUMN {col} TEXT DEFAULT ''")
+
+
+def recupera_drive_url_esistente(rel_path, drive_file_id):
+    if drive_file_id:
+        return f"https://drive.google.com/file/d/{drive_file_id}/view"
+    res = d1_query("SELECT drive_url FROM drive_files WHERE path = ? LIMIT 1", [rel_path])
+    righe = res.get("result", [{}])[0].get("results", [])
+    return (righe[0].get("drive_url") or "") if righe else ""
+
+
+def carica_su_d1(doc_slug, categoria, titolo, fonte, parole_chiave, blocchi, url_fonte=None, drive_file_id="", meta_atto=None, sha256=""):
+    assicura_colonne_kb_chunks()
+    meta_atto = meta_atto or {}
+    if sha256:
+        dup = d1_query("SELECT doc_slug FROM kb_chunks WHERE sha256 = ? AND doc_slug != ? LIMIT 1", [sha256, doc_slug])
+        righe_dup = dup.get("result", [{}])[0].get("results", [])
+        if righe_dup:
+            print(f"[SKIP] Duplicato SHA-256 già indicizzato in {righe_dup[0].get('doc_slug')}: {fonte}")
+            return False
+
     adesso = datetime.now(timezone.utc).isoformat()
     d1_query("DELETE FROM kb_chunks WHERE doc_slug = ?", [doc_slug])
     for idx, blocco in enumerate(blocchi, start=1):
         titolo_blocco = f"{titolo} (parte {idx}/{len(blocchi)})" if len(blocchi) > 1 else titolo
         d1_query(
             """INSERT INTO kb_chunks
-               (doc_slug, categoria, titolo, fonte, url_fonte, parole_chiave, contenuto, visibile, aggiornato_il)
-               VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)""",
-            [doc_slug, categoria, titolo_blocco, fonte, None, parole_chiave, blocco, adesso],
+               (doc_slug, categoria, titolo, fonte, url_fonte, parole_chiave, contenuto, visibile, aggiornato_il,
+                drive_file_id, tipo_atto, data_atto, ufficio, protocollo, sha256)
+               VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)""",
+            [
+                doc_slug,
+                categoria,
+                titolo_blocco,
+                fonte,
+                url_fonte or None,
+                parole_chiave,
+                blocco,
+                adesso,
+                drive_file_id or "",
+                meta_atto.get("tipo_atto", ""),
+                meta_atto.get("data_atto", ""),
+                meta_atto.get("ufficio", ""),
+                meta_atto.get("protocollo", ""),
+                sha256 or "",
+            ],
         )
+    return True
 
 
 def assicura_tabella_drive_files():
@@ -248,6 +367,8 @@ def main():
             ext = Path(rel_path).suffix.lower()
             if ext not in ESTENSIONI_AMMESSE:
                 continue
+            if not is_ammesso_in_kb(rel_path):
+                continue
 
             md5 = item.get("Hashes", {}).get("md5") or f"{item.get('Size')}:{item.get('ModTime')}"
             if state.get(rel_path) == md5:
@@ -257,6 +378,11 @@ def main():
             local_src = tmp_path / rel_path
             local_src.parent.mkdir(parents=True, exist_ok=True)
             run_cmd(["rclone", "copyto", f"{SRC_FOLDER}/{rel_path}", str(local_src)])
+
+            sha256 = calcola_sha256(local_src)
+            drive_file_id = str(item.get("ID") or "").strip()
+            drive_url = recupera_drive_url_esistente(rel_path, drive_file_id)
+            meta_atto = estrai_metadati_atto(rel_path)
 
             parti = Path(rel_path).parts
             categoria = parti[0] if len(parti) > 1 else "Archivio"
@@ -273,6 +399,8 @@ def main():
                 f"# {meta['titolo']}\n\n"
                 f"- **Categoria:** {categoria}\n"
                 f"- **Fonte originale:** {nome_originale}\n"
+                f"- **Drive URL:** {drive_url}\n"
+                f"- **SHA-256:** {sha256}\n"
                 f"- **Parole chiave:** {meta['parole_chiave']}\n"
                 f"- **Sintesi:** {meta['sintesi']}\n\n"
                 f"---\n\n"
@@ -286,11 +414,23 @@ def main():
             run_cmd(["rclone", "copyto", str(local_md), f"{DST_FOLDER}/{rel_md}"])
 
             blocchi = spezza_in_blocchi(testo_fedele, max_chars=1000, overlap=120)
-            carica_su_d1(doc_slug, categoria, meta["titolo"], nome_originale, meta["parole_chiave"], blocchi)
+            caricato = carica_su_d1(
+                doc_slug,
+                categoria,
+                meta["titolo"],
+                nome_originale,
+                meta["parole_chiave"],
+                blocchi,
+                url_fonte=drive_url or None,
+                drive_file_id=drive_file_id,
+                meta_atto=meta_atto,
+                sha256=sha256,
+            )
 
             state[rel_path] = md5
-            aggiornati += 1
-            print(f"[OK] {rel_path} -> {len(blocchi)} blocchi caricati in D1")
+            if caricato:
+                aggiornati += 1
+                print(f"[OK] {rel_path} -> {len(blocchi)} blocchi caricati in D1")
 
     save_state(state)
     print(f"Completato. Documenti aggiornati: {aggiornati}")
