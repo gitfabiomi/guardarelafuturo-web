@@ -24,6 +24,27 @@ export async function eseguiPulizia(env) {
     await env.DB.prepare("DELETE FROM commenti WHERE stato = 'scartato' AND creato_il < ?")
       .bind(limiteIso)
       .run();
+
+    // Pulizia post Telegram (alertparghelia) scaduti + relative locandine R2
+    const tgScaduti = await env.DB.prepare(
+      "SELECT id, immagine_url FROM notizie WHERE source_tg_id IS NOT NULL AND expires_at IS NOT NULL AND datetime(expires_at) <= datetime('now') LIMIT 50"
+    ).all();
+
+    for (const row of tgScaduti?.results || []) {
+      const rawUrl = String(row.immagine_url || "").trim();
+      if (rawUrl && env.FOTO_BUCKET) {
+        const filename = rawUrl.startsWith("/api/tg-img/")
+          ? rawUrl.replace(/^\/api\/tg-img\//, "")
+          : rawUrl.replace(/^tg\/alertparghelia\//, "");
+        if (/^[a-zA-Z0-9._-]+$/.test(filename)) {
+          await env.FOTO_BUCKET.delete(`tg/alertparghelia/${filename}`).catch(() => {});
+        }
+      }
+    }
+
+    await env.DB.prepare(
+      "DELETE FROM notizie WHERE source_tg_id IS NOT NULL AND expires_at IS NOT NULL AND datetime(expires_at) <= datetime('now')"
+    ).run();
   } catch (err) {
     console.error("[retention] Errore pulizia periodica:", err.message);
   }

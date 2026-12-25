@@ -344,7 +344,7 @@ export async function handleAdminGet(request, env) {
   await assicuraColonnaLivelloNotizie(env.DB);
 
   const notizie = await env.DB.prepare(
-    "SELECT id, categoria, titolo, IFNULL(livello, 'normale') AS livello, IFNULL(visibile, 1) AS visibile, creato_il FROM notizie ORDER BY creato_il DESC LIMIT 50"
+    "SELECT id, categoria, titolo, contenuto, IFNULL(livello, 'normale') AS livello, IFNULL(commenti_abilitati, 1) AS commenti_abilitati, IFNULL(visibile, 1) AS visibile, creato_il FROM notizie ORDER BY creato_il DESC LIMIT 50"
   ).all();
 
   let postInAttesa = { results: [] };
@@ -411,6 +411,7 @@ function permessoPerAzioneAdmin(azione) {
     "toggle_kb_chunk",
     "elimina_kb_chunk",
     "nuova_notizia",
+    "modifica_notizia",
     "toggle_notizia",
     "cambia_livello_notizia",
     "elimina_notizia",
@@ -457,6 +458,29 @@ export async function handleAdminPost(request, env) {
       "INSERT INTO notizie (titolo, contenuto, categoria, livello, commenti_abilitati, visibile, creato_il) VALUES (?, ?, ?, ?, ?, 1, ?)"
     )
       .bind(titolo.trim(), contenuto.trim(), categoria || "Comunicato", livelloPulito, commenti_abilitati ? 1 : 0, new Date().toISOString())
+      .run();
+    return Response.json({ ok: true });
+  }
+
+  if (azione === "modifica_notizia") {
+    await assicuraColonnaLivelloNotizie(env.DB);
+    const id = Number(body.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return Response.json({ ok: false, errore: "ID notizia non valido" }, { status: 400 });
+    }
+    const titolo = String(body.titolo || "").trim().slice(0, 150);
+    const contenuto = String(body.contenuto || "").trim().slice(0, 8000);
+    if (!titolo || !contenuto) {
+      return Response.json({ ok: false, errore: "Titolo e testo obbligatori" }, { status: 400 });
+    }
+    const categoria = String(body.categoria || "").trim().slice(0, 80) || "Comunicato";
+    const livelloPulito = normalizzaLivelloNotizia(body.livello);
+    const commentiAbilitati = body.commenti_abilitati ? 1 : 0;
+
+    await env.DB.prepare(
+      "UPDATE notizie SET titolo = ?, contenuto = ?, categoria = ?, livello = ?, commenti_abilitati = ? WHERE id = ?"
+    )
+      .bind(titolo, contenuto, categoria, livelloPulito, commentiAbilitati, id)
       .run();
     return Response.json({ ok: true });
   }

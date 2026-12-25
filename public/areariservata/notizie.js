@@ -2,6 +2,7 @@
 (() => {
   const el = (id) => document.getElementById(id);
   const esc = Area.esc;
+  let notizieCache = [];
 
   const LIVELLI = {
     breaking: { label: "🔴 Breaking", cls: "tag-breaking" },
@@ -11,6 +12,7 @@
 
   function render(d) {
     const notizie = d.notizie || [];
+    notizieCache = notizie;
     el("lista-notizie").innerHTML = notizie.length
       ? notizie.map((n) => {
           const id = Number(n.id);
@@ -31,6 +33,7 @@
                 <option value="warning" ${liv === "warning" ? "selected" : ""}>🟡 Warning</option>
                 <option value="breaking" ${liv === "breaking" ? "selected" : ""}>🔴 Breaking</option>
               </select>
+              <button type="button" class="btn btn-sm" data-action="modifica-notizia" data-id="${id}">Modifica</button>
               <button type="button" class="btn btn-sm ${vis ? "btn-warn" : "btn-ok"}" data-action="toggle-notizia" data-id="${id}" data-visibile="${vis ? 0 : 1}">${vis ? "Nascondi" : "Ripubblica"}</button>
               <button type="button" class="btn btn-sm btn-no" data-action="elimina-notizia" data-id="${id}">Elimina</button>
             </div>
@@ -39,7 +42,47 @@
       : '<div class="card vuoto">Nessuna notizia presente.</div>';
   }
 
+  function pulisciForm() {
+    el("not-id").value = "";
+    el("not-cat").value = "Comunicato";
+    if (el("not-livello")) el("not-livello").value = "normale";
+    el("not-titolo").value = "";
+    el("not-testo").value = "";
+    el("not-comm").checked = true;
+    el("not-ai-box")?.classList.add("hidden");
+    el("not-form-titolo").textContent = "Pubblica nuova notizia";
+    el("btn-pubblica-notizia").textContent = "Pubblica notizia";
+    el("btn-annulla-notizia")?.classList.add("hidden");
+  }
+
+  function popolaForm(id) {
+    const n = notizieCache.find((x) => Number(x.id) === Number(id));
+    if (!n) return;
+    el("not-id").value = String(n.id);
+    const catSel = el("not-cat");
+    const catVal = n.categoria || "Comunicato";
+    if (!Array.from(catSel.options).some((opt) => opt.value === catVal)) {
+      const opt = document.createElement("option");
+      opt.value = catVal;
+      opt.textContent = catVal;
+      catSel.appendChild(opt);
+    }
+    catSel.value = catVal;
+    if (el("not-livello")) {
+      el("not-livello").value = LIVELLI[n.livello] ? n.livello : "normale";
+    }
+    el("not-titolo").value = n.titolo || "";
+    el("not-testo").value = n.contenuto || "";
+    el("not-comm").checked = Number(n.commenti_abilitati) !== 0;
+    el("not-ai-box")?.classList.add("hidden");
+    el("not-form-titolo").textContent = "Modifica notizia";
+    el("btn-pubblica-notizia").textContent = "Salva modifiche";
+    el("btn-annulla-notizia")?.classList.remove("hidden");
+    el("not-titolo").scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
   async function pubblica() {
+    const idVal = el("not-id").value.trim();
     const titolo = el("not-titolo").value.trim();
     const contenuto = el("not-testo").value.trim();
     if (!titolo || !contenuto) {
@@ -48,18 +91,19 @@
     }
     const btn = el("btn-pubblica-notizia");
     btn.disabled = true;
+    const isModifica = Boolean(idVal);
     const ok = await Area.azione({
-      azione: "nuova_notizia",
+      azione: isModifica ? "modifica_notizia" : "nuova_notizia",
+      id: isModifica ? Number(idVal) : undefined,
       categoria: el("not-cat").value,
       livello: el("not-livello")?.value || "normale",
       titolo,
       contenuto,
       commenti_abilitati: el("not-comm").checked
-    }, "Notizia pubblicata!");
+    }, isModifica ? "Notizia aggiornata!" : "Notizia pubblicata!");
     btn.disabled = false;
     if (ok) {
-      el("not-titolo").value = "";
-      el("not-testo").value = "";
+      pulisciForm();
     }
   }
 
@@ -96,6 +140,7 @@
   }
 
   el("btn-pubblica-notizia").addEventListener("click", pubblica);
+  el("btn-annulla-notizia")?.addEventListener("click", pulisciForm);
   el("btn-sintesi-ai")?.addEventListener("click", generaSintesiAi);
   el("btn-applica-sintesi")?.addEventListener("click", () => {
     const sintesi = el("not-ai-preview").value.trim();
@@ -122,6 +167,10 @@
     const btn = e.target.closest("button[data-action]");
     if (!btn) return;
     const action = btn.dataset.action;
+    if (action === "modifica-notizia") {
+      popolaForm(btn.dataset.id);
+      return;
+    }
     if (action === "toggle-notizia") {
       btn.disabled = true;
       const visibile = Number(btn.dataset.visibile);
@@ -131,6 +180,7 @@
       if (!confirm("Vuoi eliminare definitivamente questa notizia?")) return;
       btn.disabled = true;
       const ok = await Area.azione({ azione: "elimina_notizia", id: Number(btn.dataset.id) }, "Notizia eliminata.");
+      if (ok && el("not-id").value === String(btn.dataset.id)) pulisciForm();
       if (!ok) btn.disabled = false;
     }
   });

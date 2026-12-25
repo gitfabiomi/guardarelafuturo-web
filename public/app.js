@@ -448,7 +448,19 @@ if ("serviceWorker" in navigator) {
         ? d.toLocaleDateString("it-IT", { day: "2-digit", month: "long", year: "numeric" })
         : "";
     }
-    if (modalTesto) modalTesto.textContent = notizia.contenuto || "";
+    if (modalTesto) {
+      const imgUrl = typeof notizia.immagine_url === "string" && /^\/api\/tg-img\/[a-zA-Z0-9._-]+$/.test(notizia.immagine_url)
+        ? notizia.immagine_url
+        : "";
+      const imgHtml = imgUrl
+        ? `<img src="${escapeHtml(imgUrl)}" alt="Locandina avviso" style="display:block; max-width:100%; height:auto; border-radius:8px; margin-bottom:12px;" loading="lazy" />`
+        : "";
+      const testoEscaped = escapeHtml(notizia.contenuto || "").replace(
+        /https:\/\/t\.me\/[a-zA-Z0-9_]+\/\d+/g,
+        (url) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`
+      );
+      modalTesto.innerHTML = `${imgHtml}${testoEscaped}`;
+    }
     modal.classList.remove("hidden");
   }
 

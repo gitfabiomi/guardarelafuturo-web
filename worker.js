@@ -1,7 +1,8 @@
 import {
   handleContenutiGet,
   handleLuoghiGet,
-  handleFotoGet
+  handleFotoGet,
+  handleTgImgGet
 } from "./src/contenuti.js";
 import { handleInviaPost } from "./src/invia.js";
 import { handleChatPost } from "./src/chat.js";
@@ -98,6 +99,8 @@ export default {
       response = await handleLuoghiGet(env);
     } else if (url.pathname.startsWith("/api/foto/") && request.method === "GET") {
       response = await handleFotoGet(request, url, env);
+    } else if (url.pathname.startsWith("/api/tg-img/") && request.method === "GET") {
+      response = await handleTgImgGet(url, env);
     } else if (url.pathname === "/api/invia" && request.method === "POST") {
       response = await handleInviaPost(request, env, ctx);
     } else if (url.pathname === "/api/chat" && request.method === "POST") {

@@ -16,8 +16,10 @@
     <div class="cols">
       <section class="card sticky" aria-labelledby="not-form-titolo">
         <h2 id="not-form-titolo">Pubblica nuova notizia</h2>
+        <input type="hidden" id="not-id" value="" />
         <select id="not-cat" aria-label="Categoria">
           <option value="Comunicato">Comunicato</option>
+          <option value="Comunicato Ufficiale">Comunicato Ufficiale</option>
           <option value="Consiglio Comunale">Consiglio Comunale</option>
           <option value="Servizi e Avvisi">Servizi e Avvisi</option>
         </select>
@@ -40,7 +42,10 @@
           </div>
         </div>
         <label class="checkbox-label"><input type="checkbox" id="not-comm" checked /> Abilita commenti dei cittadini</label>
-        <button type="button" id="btn-pubblica-notizia" class="btn">Pubblica notizia</button>
+        <div class="actions">
+          <button type="button" id="btn-pubblica-notizia" class="btn">Pubblica notizia</button>
+          <button type="button" id="btn-annulla-notizia" class="btn btn-sec hidden">Annulla</button>
+        </div>
       </section>
       <section aria-labelledby="not-lista-titolo">
         <h2 id="not-lista-titolo" style="margin:4px 2px 8px;">Gestione notizie</h2>

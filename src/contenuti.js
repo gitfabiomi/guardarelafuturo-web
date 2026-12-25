@@ -126,7 +126,7 @@ export async function handleContenutiGet(env) {
   try {
     await assicuraColonnaLivelloNotizie(env.DB);
     const notizie = await env.DB.prepare(
-      "SELECT id, titolo, contenuto, categoria, IFNULL(livello, 'normale') AS livello, commenti_abilitati, creato_il, source_tg_id FROM notizie WHERE IFNULL(visibile, 1) = 1 AND (expires_at IS NULL OR datetime(expires_at) > datetime('now')) ORDER BY CASE IFNULL(livello, 'normale') WHEN 'breaking' THEN 0 WHEN 'warning' THEN 1 ELSE 2 END ASC, creato_il DESC LIMIT 30"
+      "SELECT id, titolo, contenuto, categoria, IFNULL(livello, 'normale') AS livello, commenti_abilitati, creato_il, source_tg_id, immagine_url FROM notizie WHERE IFNULL(visibile, 1) = 1 AND (expires_at IS NULL OR datetime(expires_at) > datetime('now')) ORDER BY CASE IFNULL(livello, 'normale') WHEN 'breaking' THEN 0 WHEN 'warning' THEN 1 ELSE 2 END ASC, creato_il DESC LIMIT 30"
     ).all();
 
     const post = await env.DB.prepare(
@@ -177,5 +177,31 @@ export async function handleFotoGet(request, url, env) {
   } catch (err) {
     console.error("[foto] Errore recupero foto:", err?.message || "errore sconosciuto");
     return new Response("Errore interno durante il recupero della foto.", { status: 500 });
+  }
+}
+
+export async function handleTgImgGet(url, env) {
+  try {
+    if (!env.FOTO_BUCKET) {
+      return new Response("Storage foto non configurato", { status: 503 });
+    }
+    const filename = decodeURIComponent(url.pathname.replace(/^\/api\/tg-img\//, ""));
+    if (!filename || !/^[a-zA-Z0-9._-]+$/.test(filename)) {
+      return new Response("Nome immagine non valido", { status: 400 });
+    }
+
+    const obj = await env.FOTO_BUCKET.get(`tg/alertparghelia/${filename}`);
+    if (!obj) {
+      return new Response("Immagine non trovata", { status: 404 });
+    }
+
+    const headers = new Headers();
+    headers.set("Content-Type", obj.httpMetadata?.contentType || "image/jpeg");
+    headers.set("Content-Disposition", "inline");
+    headers.set("Cache-Control", "public, max-age=86400");
+    return new Response(obj.body, { headers });
+  } catch (err) {
+    console.error("[tg-img] Errore recupero immagine:", err?.message || "errore sconosciuto");
+    return new Response("Errore interno durante il recupero dell'immagine.", { status: 500 });
   }
 }
