@@ -8,3 +8,6 @@ atti_selezionati/
 docs/kb_pronti/
 scripts/seed_kb_chunks.sql
 scripts/kb-sync/state/processed_files.json
+
+__pycache__/
+*.pyc
