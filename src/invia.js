@@ -7,6 +7,7 @@ import {
 import { rilevaTipoImmagineReale, pulisciImmagine } from "./immagini.js";
 import { verificaRateLimitInvio } from "./auth.js";
 import { inviaNotificaTelegram } from "./telegram.js";
+import { AI_MODELS, estraiJsonDaRispostaAi } from "./ai-models.js";
 
 const TIPI_IMMAGINE_AMMESSI = {
   "image/jpeg": "jpg",
@@ -221,21 +222,18 @@ Rispondi SOLO con un JSON valido con queste 7 chiavi:
       if (!env.AI) {
         esitoAi = "[ERRORE AI] Binding 'AI' non configurato";
       } else {
-        const aiResp = await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", {
+        const aiResp = await env.AI.run(AI_MODELS.classify, {
           messages: [
             { role: "system", content: promptSistema },
             { role: "user", content: `Titolo: ${titoloFinale || "-"}\nTesto: ${testoFinale}` }
           ],
-          max_tokens: 400
+          max_tokens: 450,
+          temperature: 0.1
         });
 
-        const rawText = typeof aiResp?.response === "string"
-          ? aiResp.response
-          : JSON.stringify(aiResp?.response || aiResp || "");
-
-        const matchJson = rawText.match(/\{[\s\S]*\}/);
-        if (matchJson) {
-          const analisi = JSON.parse(matchJson[0]);
+        const parsedAi = estraiJsonDaRispostaAi(aiResp);
+        if (parsedAi.ok && parsedAi.data) {
+          const analisi = parsedAi.data;
           if (analisi.dati_personali) {
             if (analisi.titolo_pulito && titoloFinale) {
               titoloFinale = String(analisi.titolo_pulito).trim().slice(0, 150);
@@ -254,7 +252,7 @@ Rispondi SOLO con un JSON valido con queste 7 chiavi:
           }
           esitoAi = `${analisi.blocca ? "[BLOCCATO AI]" : "[OK AI]"} ${analisi.dati_personali ? "(Dati oscurati) " : ""}${analisi.sintesi || ""}`;
         } else {
-          esitoAi = `[ERRORE AI] Risposta non JSON: ${rawText.slice(0, 120)}`;
+          esitoAi = `[ERRORE AI] Risposta non JSON: ${parsedAi.raw.slice(0, 120)}`;
         }
       }
     } catch (aiErr) {

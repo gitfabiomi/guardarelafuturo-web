@@ -1,4 +1,5 @@
 import { inviaNotificaDigestAttiTelegram } from "./telegram.js";
+import { AI_MODELS, estraiJsonDaRispostaAi } from "./ai-models.js";
 
 const MAX_ATTI_GIORNO = 10;
 
@@ -139,7 +140,7 @@ Regole obbligatorie:
   - "descrizione": stringa di 2-3 righe puramente fattuali.`;
 
     try {
-      const aiResp = await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", {
+      const aiResp = await env.AI.run(AI_MODELS.general, {
         messages: [
           { role: "system", content: promptSistema },
           {
@@ -147,15 +148,12 @@ Regole obbligatorie:
             content: `Atto: ${prefisso}\nFile: ${nomePulito}\nEstratto:\n${String(kbRow.contenuto).slice(0, 2200)}`
           }
         ],
-        max_tokens: 220,
+        max_tokens: 260,
         temperature: 0.1
       });
-      const raw = typeof aiResp?.response === "string"
-        ? aiResp.response
-        : JSON.stringify(aiResp?.response || aiResp || "");
-      const m = raw.match(/\{[\s\S]*\}/);
-      if (m) {
-        const parsed = JSON.parse(m[0]);
+      const parsedAi = estraiJsonDaRispostaAi(aiResp);
+      if (parsedAi.ok && parsedAi.data) {
+        const parsed = parsedAi.data;
         const titolo = String(parsed.titolo || "").trim().slice(0, 150);
         const desc = String(parsed.descrizione || "").trim().slice(0, 1200);
         if (titolo && desc) {

@@ -4,6 +4,7 @@ import {
   verificaStessaOrigine
 } from "./http-utils.js";
 import { verificaRateLimitChat } from "./auth.js";
+import { AI_MODELS, estraiTestoRispostaAi } from "./ai-models.js";
 
 const MAX_MESSAGE_CHARS = 800;
 const MAX_LIST_ITEMS = 5;
@@ -1139,13 +1140,13 @@ export async function handleChatPost(request, env) {
       ? Math.min(750 + 380 * puntiElenco.length, 2600)
       : (isApprofondimento ? 1600 : 950);
 
-    const aiResp = await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", {
+    const aiResp = await env.AI.run(AI_MODELS.general, {
       messages: messaggiModello,
       max_tokens: maxTokens,
       temperature: isApprofondimento ? 0.15 : 0.0
     });
 
-    const { reply, mostraApprofondisci } = rifinisciRispostaChat(aiResp?.response, {
+    const { reply, mostraApprofondisci } = rifinisciRispostaChat(estraiTestoRispostaAi(aiResp), {
       maxChars: maxCharsOutput,
       inInglese: domandaInglese,
       isApprofondimento,

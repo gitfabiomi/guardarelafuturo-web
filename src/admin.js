@@ -22,6 +22,7 @@ import {
 } from "./contenuti.js";
 import { inviaNotificaAuditRbac } from "./telegram.js";
 import { sincronizzaAttiNotizie } from "./digest.js";
+import { AI_MODELS, estraiTestoRispostaAi } from "./ai-models.js";
 
 const STATI_AMMESSI = new Set([
   "in_attesa",
@@ -1092,15 +1093,15 @@ Regole obbligatorie:
 - Non aggiungere link esterni né formule introduttive ("Ecco il riassunto:"). Restituisci direttamente il testo pronto.`;
 
   try {
-    const aiResp = await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", {
+    const aiResp = await env.AI.run(AI_MODELS.general, {
       messages: [
         { role: "system", content: promptSistema },
         { role: "user", content: `${titolo ? `Titolo: ${titolo}\n\n` : ""}${testo}` }
       ],
-      max_tokens: 260,
+      max_tokens: 280,
       temperature: 0.2
     });
-    const sintesi = String(aiResp?.response || "").trim();
+    const sintesi = estraiTestoRispostaAi(aiResp);
     if (!sintesi) {
       return Response.json({ ok: false, errore: "Il modello non ha restituito alcuna sintesi." }, { status: 502 });
     }
