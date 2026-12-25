@@ -63,7 +63,50 @@
     }
   }
 
+  async function generaSintesiAi() {
+    const testo = el("not-testo").value.trim();
+    const titolo = el("not-titolo").value.trim();
+    if (testo.length < 20) {
+      Area.toast("Inserisci almeno 20 caratteri di testo per generare la sintesi AI.", true);
+      return;
+    }
+    const btn = el("btn-sintesi-ai");
+    btn.disabled = true;
+    btn.textContent = "⏳ Generazione sintesi...";
+    try {
+      const res = await fetch("/api/admin/ai-sintesi", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ titolo, testo })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok || !data.sintesi) {
+        Area.toast(data.errore || "Impossibile generare la sintesi AI.", true);
+        return;
+      }
+      el("not-ai-preview").value = data.sintesi;
+      el("not-ai-box").classList.remove("hidden");
+    } catch {
+      Area.toast("Connessione assente. Riprova.", true);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "✨ Genera sintesi chiara AI";
+    }
+  }
+
   el("btn-pubblica-notizia").addEventListener("click", pubblica);
+  el("btn-sintesi-ai")?.addEventListener("click", generaSintesiAi);
+  el("btn-applica-sintesi")?.addEventListener("click", () => {
+    const sintesi = el("not-ai-preview").value.trim();
+    if (!sintesi) return;
+    el("not-testo").value = sintesi;
+    el("not-ai-box").classList.add("hidden");
+    Area.toast("Sintesi applicata al testo della notizia.");
+  });
+  el("btn-chiudi-sintesi")?.addEventListener("click", () => {
+    el("not-ai-box").classList.add("hidden");
+  });
   el("lista-notizie").addEventListener("change", async (e) => {
     const sel = e.target.closest("select.not-livello-select");
     if (!sel) return;

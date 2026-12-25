@@ -27,7 +27,18 @@
           <option value="breaking">🔴 Breaking news (Rosso)</option>
         </select>
         <input type="text" id="not-titolo" placeholder="Titolo notizia" maxlength="150" />
-        <textarea id="not-testo" rows="6" placeholder="Testo della notizia..." maxlength="5000"></textarea>
+        <textarea id="not-testo" rows="6" placeholder="Testo della notizia o bozza/testo atto da sintetizzare..." maxlength="8000"></textarea>
+        <div class="actions" style="margin:6px 0 8px;">
+          <button type="button" id="btn-sintesi-ai" class="btn btn-sec btn-sm">✨ Genera sintesi chiara AI</button>
+        </div>
+        <div id="not-ai-box" class="ai-note hidden" style="margin-bottom:10px;">
+          <strong>Anteprima sintesi chiara AI (revisiona prima di pubblicare):</strong>
+          <textarea id="not-ai-preview" rows="4" style="margin-top:6px;"></textarea>
+          <div class="actions" style="margin-top:6px;">
+            <button type="button" id="btn-applica-sintesi" class="btn btn-sm btn-ok">Applica al testo</button>
+            <button type="button" id="btn-chiudi-sintesi" class="btn btn-sm btn-sec">Chiudi</button>
+          </div>
+        </div>
         <label class="checkbox-label"><input type="checkbox" id="not-comm" checked /> Abilita commenti dei cittadini</label>
         <button type="button" id="btn-pubblica-notizia" class="btn">Pubblica notizia</button>
       </section>

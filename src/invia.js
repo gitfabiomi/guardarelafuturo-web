@@ -14,6 +14,14 @@ const TIPI_IMMAGINE_AMMESSI = {
   "image/webp": "webp"
 };
 const MAX_FOTO_BYTES = 4 * 1024 * 1024; // 4 MB
+const UFFICI_AMMESSI = new Set([
+  "Area Tecnica",
+  "Polizia Locale",
+  "Area Finanziaria / Tributi",
+  "Servizi Sociali",
+  "Altro"
+]);
+const URGENZE_AMMESSE = new Set(["bassa", "media", "alta"]);
 
 async function verificaTargetCommento(env, targetTipo, targetIdRaw) {
   const tipo = String(targetTipo || "").trim();
@@ -193,17 +201,21 @@ export async function handleInviaPost(request, env, ctx) {
     }
 
     const promptSistema = `Sei il moderatore civico del Comune di Parghelia. Analizza titolo e messaggio inviati da un cittadino.
-Rispondi SOLO con un JSON valido con queste 5 chiavi:
+Rispondi SOLO con un JSON valido con queste 7 chiavi:
 - "blocca": booleano (true se contiene insulti gravi, minacce, turpiloquio o spam commerciale)
 - "dati_personali": booleano (true se titolo o testo contengono nomi e cognomi di privati cittadini non pubblici, targhe, telefoni o indirizzi privati)
 - "titolo_pulito": stringa (il titolo originale, sostituendo eventuali nomi di privati/targhe/telefoni con "[dato oscurato]")
 - "testo_pulito": stringa (il testo originale, sostituendo eventuali nomi di privati/targhe/telefoni con "[dato oscurato]")
-- "sintesi": stringa (breve nota di max 15 parole per l'amministratore)`;
+- "sintesi": stringa (breve nota di max 15 parole per l'amministratore)
+- "ufficio_competente": stringa (scegli SOLO uno tra: "Area Tecnica", "Polizia Locale", "Area Finanziaria / Tributi", "Servizi Sociali", "Altro")
+- "urgenza": stringa (scegli SOLO uno tra: "bassa", "media", "alta")`;
 
     let statoIniziale = "in_attesa";
     let esitoAi = "Da verificare manualmente";
     let titoloFinale = titolo ? String(titolo).trim() : "";
     let testoFinale = String(contenuto).trim();
+    let ufficioCompetente = "Altro";
+    let urgenzaFinale = "media";
 
     try {
       if (!env.AI) {
@@ -214,7 +226,7 @@ Rispondi SOLO con un JSON valido con queste 5 chiavi:
             { role: "system", content: promptSistema },
             { role: "user", content: `Titolo: ${titoloFinale || "-"}\nTesto: ${testoFinale}` }
           ],
-          max_tokens: 350
+          max_tokens: 400
         });
 
         const rawText = typeof aiResp?.response === "string"
@@ -231,6 +243,14 @@ Rispondi SOLO con un JSON valido con queste 5 chiavi:
             if (analisi.testo_pulito) {
               testoFinale = String(analisi.testo_pulito).trim().slice(0, 3000);
             }
+          }
+          const uffCand = String(analisi.ufficio_competente || "").trim();
+          if (UFFICI_AMMESSI.has(uffCand)) {
+            ufficioCompetente = uffCand;
+          }
+          const urgCand = String(analisi.urgenza || "").trim().toLowerCase();
+          if (URGENZE_AMMESSE.has(urgCand)) {
+            urgenzaFinale = urgCand;
           }
           esitoAi = `${analisi.blocca ? "[BLOCCATO AI]" : "[OK AI]"} ${analisi.dati_personali ? "(Dati oscurati) " : ""}${analisi.sintesi || ""}`;
         } else {
@@ -260,7 +280,7 @@ Rispondi SOLO con un JSON valido con queste 5 chiavi:
 
       const catFinale = categoria || "Segnalazione generica";
       await env.DB.prepare(
-        "INSERT INTO post (categoria, titolo, contenuto, foto_key, solo_privato, stato, esito_ai, creato_il) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+        "INSERT INTO post (categoria, titolo, contenuto, foto_key, solo_privato, stato, esito_ai, ufficio_competente, urgenza, creato_il) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
       )
         .bind(
           catFinale,
@@ -270,6 +290,8 @@ Rispondi SOLO con un JSON valido con queste 5 chiavi:
           soloPrivatoForzato ? 1 : 0,
           statoIniziale,
           esitoAi,
+          ufficioCompetente,
+          urgenzaFinale,
           adesso
         )
         .run();
@@ -279,6 +301,8 @@ Rispondi SOLO con un JSON valido con queste 5 chiavi:
         categoria: catFinale,
         titolo: titoloFinale,
         esitoAi,
+        ufficioCompetente,
+        urgenza: urgenzaFinale,
         haFoto: Boolean(fotoKey),
         originUrl
       });

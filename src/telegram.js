@@ -5,7 +5,7 @@ function escapeHtmlTelegram(testo) {
     .replace(/>/g, "&gt;");
 }
 
-export async function inviaNotificaTelegram(env, { categoria, titolo, esitoAi, haFoto, originUrl }) {
+export async function inviaNotificaTelegram(env, { categoria, titolo, esitoAi, ufficioCompetente, urgenza, haFoto, originUrl }) {
   const token = String(env.TELEGRAM_BOT_TOKEN || "").trim();
   const chatId = String(env.TELEGRAM_CHAT_ID || "").trim();
 
@@ -24,11 +24,13 @@ export async function inviaNotificaTelegram(env, { categoria, titolo, esitoAi, h
     "",
     `<b>Categoria:</b> ${escapeHtmlTelegram(categoria || "Segnalazione generica")}`,
     `<b>Titolo:</b> ${escapeHtmlTelegram(titolo)}`,
+    ufficioCompetente ? `<b>Ufficio suggerito:</b> ${escapeHtmlTelegram(ufficioCompetente)}` : null,
+    urgenza ? `<b>Urgenza:</b> ${escapeHtmlTelegram(String(urgenza).toUpperCase())}` : null,
     `<b>Allegato foto:</b> ${haFoto ? "Sì (visibile in dashboard)" : "No"}`,
     `<b>Esito AI:</b> ${escapeHtmlTelegram(String(esitoAi || "").slice(0, 180))}`,
     "",
     `👉 <a href="${escapeHtmlTelegram(originUrl)}/areariservata/segnalazioni.html#nuove">Apri Area riservata</a>`
-  ];
+  ].filter((r) => r !== null);
 
   try {
     const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
@@ -108,5 +110,40 @@ export async function inviaNotificaAuditRbac(env, { actor, action, targetUsernam
     }
   } catch (err) {
     console.error("[telegram/rbac] Errore invio notifica:", err?.message || "errore sconosciuto");
+  }
+}
+
+export async function inviaNotificaDigestAttiTelegram(env, { atti, originUrl }) {
+  if (!Array.isArray(atti) || atti.length === 0) return;
+
+  const token = String(env.TELEGRAM_BOT_TOKEN || "").trim();
+  const chatId = String(env.TELEGRAM_CHAT_ID || "").trim();
+  if (!token || !chatId) return;
+
+  const righe = [
+    `📰 <b>Pubblicati ${atti.length} nuovi atti comunali in Notizie</b>`,
+    "",
+    ...atti.slice(0, 10).map((a) => `• ${escapeHtmlTelegram(a.titolo)}`),
+    "",
+    `👉 <a href="${escapeHtmlTelegram(originUrl)}/">Apri il portale</a>`
+  ];
+
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(3000),
+      body: JSON.stringify({
+        chat_id: chatId,
+        text: righe.join("\n"),
+        parse_mode: "HTML",
+        disable_web_page_preview: true
+      })
+    });
+    if (!res.ok) {
+      console.error("[telegram/digest] Invio rifiutato da Telegram. HTTP:", res.status);
+    }
+  } catch (err) {
+    console.error("[telegram/digest] Errore invio notifica:", err?.message || "errore sconosciuto");
   }
 }

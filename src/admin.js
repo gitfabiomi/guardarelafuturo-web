@@ -21,6 +21,7 @@ import {
   assicuraColonnaLivelloNotizie
 } from "./contenuti.js";
 import { inviaNotificaAuditRbac } from "./telegram.js";
+import { sincronizzaAttiNotizie } from "./digest.js";
 
 const STATI_AMMESSI = new Set([
   "in_attesa",
@@ -351,11 +352,11 @@ export async function handleAdminGet(request, env) {
   let segnalazioniPrivate = { results: [] };
   if (haSegnalazioni) {
     postInAttesa = await env.DB.prepare(
-      "SELECT id, categoria, titolo, contenuto, foto_key, solo_privato, stato, esito_ai, creato_il FROM post WHERE stato = 'in_attesa' ORDER BY creato_il ASC"
+      "SELECT id, categoria, titolo, contenuto, foto_key, solo_privato, stato, esito_ai, IFNULL(ufficio_competente, 'Altro') AS ufficio_competente, IFNULL(urgenza, 'media') AS urgenza, creato_il FROM post WHERE stato = 'in_attesa' ORDER BY creato_il ASC"
     ).all();
 
     postGestiti = await env.DB.prepare(
-      "SELECT id, categoria, titolo, contenuto, foto_key, solo_privato, stato, esito_ai, creato_il FROM post WHERE solo_privato = 0 AND stato IN ('approvato', 'nascosto') ORDER BY creato_il DESC LIMIT 50"
+      "SELECT id, categoria, titolo, contenuto, foto_key, solo_privato, stato, esito_ai, IFNULL(ufficio_competente, 'Altro') AS ufficio_competente, IFNULL(urgenza, 'media') AS urgenza, creato_il FROM post WHERE solo_privato = 0 AND stato IN ('approvato', 'nascosto') ORDER BY creato_il DESC LIMIT 50"
     ).all();
 
     commentiInAttesa = await env.DB.prepare(
@@ -363,7 +364,7 @@ export async function handleAdminGet(request, env) {
     ).all();
 
     segnalazioniPrivate = await env.DB.prepare(
-      "SELECT id, categoria, titolo, contenuto, foto_key, solo_privato, stato, esito_ai, creato_il FROM post WHERE solo_privato = 1 AND stato != 'scartato' ORDER BY creato_il DESC LIMIT 50"
+      "SELECT id, categoria, titolo, contenuto, foto_key, solo_privato, stato, esito_ai, IFNULL(ufficio_competente, 'Altro') AS ufficio_competente, IFNULL(urgenza, 'media') AS urgenza, creato_il FROM post WHERE solo_privato = 1 AND stato != 'scartato' ORDER BY creato_il DESC LIMIT 50"
     ).all();
   }
 
@@ -1055,5 +1056,75 @@ export async function handleAdminAuditGet(request, env) {
   } catch (err) {
     console.error("[admin/audit] Errore lettura:", err?.message || "errore sconosciuto");
     return Response.json({ ok: false, errore: "Errore lettura log di audit." }, { status: 500 });
+  }
+}
+
+export async function handleAdminAiSintesiPost(request, env) {
+  if (!verificaStessaOrigine(request)) {
+    return Response.json({ ok: false, errore: "Origine richiesta non autorizzata (CSRF)." }, { status: 403 });
+  }
+
+  const auth = await requirePermission(request, env, "kb.manage");
+  if (!auth.ok) return auth.response;
+
+  const parsedJson = await leggiJsonEntroLimite(request, 20480);
+  if (!parsedJson.ok) {
+    return Response.json({ ok: false, errore: parsedJson.errore }, { status: parsedJson.status });
+  }
+
+  const titolo = String(parsedJson.data?.titolo || "").trim().slice(0, 150);
+  const testo = String(parsedJson.data?.testo || "").trim();
+  if (testo.length < 20) {
+    return Response.json({ ok: false, errore: "Inserisci almeno 20 caratteri di testo da sintetizzare." }, { status: 400 });
+  }
+  if (testo.length > 8000) {
+    return Response.json({ ok: false, errore: "Il testo supera il limite di 8.000 caratteri." }, { status: 400 });
+  }
+  if (!env.AI) {
+    return Response.json({ ok: false, errore: "Servizio AI non configurato." }, { status: 503 });
+  }
+
+  const promptSistema = `Sei il redattore civico del portale "Guardare al Futuro – Parghelia".
+Riscrivi il testo amministrativo o informativo fornito in una sintesi neutra e chiara di 3-4 righe in italiano semplice, comprensibile a tutti i cittadini.
+Regole obbligatorie:
+- Evita il burocratese e spiegazioni inutili.
+- Usa SOLO i fatti, le date, gli importi e i soggetti presenti nel testo fornito: non inventare nulla.
+- Non aggiungere link esterni né formule introduttive ("Ecco il riassunto:"). Restituisci direttamente il testo pronto.`;
+
+  try {
+    const aiResp = await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", {
+      messages: [
+        { role: "system", content: promptSistema },
+        { role: "user", content: `${titolo ? `Titolo: ${titolo}\n\n` : ""}${testo}` }
+      ],
+      max_tokens: 260,
+      temperature: 0.2
+    });
+    const sintesi = String(aiResp?.response || "").trim();
+    if (!sintesi) {
+      return Response.json({ ok: false, errore: "Il modello non ha restituito alcuna sintesi." }, { status: 502 });
+    }
+    return Response.json({ ok: true, sintesi });
+  } catch (err) {
+    console.error("[admin/ai-sintesi] Errore AI:", err?.message || "errore sconosciuto");
+    return Response.json({ ok: false, errore: "Errore durante la generazione della sintesi AI." }, { status: 500 });
+  }
+}
+
+export async function handleAdminTestSyncAttiPost(request, env) {
+  if (!verificaStessaOrigine(request)) {
+    return Response.json({ ok: false, errore: "Origine richiesta non autorizzata (CSRF)." }, { status: 403 });
+  }
+
+  const auth = await requirePermission(request, env, "admins.manage");
+  if (!auth.ok) return auth.response;
+
+  try {
+    const originUrl = new URL(request.url).origin;
+    const risultato = await sincronizzaAttiNotizie(env, originUrl);
+    return Response.json(risultato, { status: risultato.ok ? 200 : 500 });
+  } catch (err) {
+    console.error("[admin/test-sync-atti] Errore:", err?.message || "errore sconosciuto");
+    return Response.json({ ok: false, errore: "Errore durante la sincronizzazione atti-notizie." }, { status: 500 });
   }
 }

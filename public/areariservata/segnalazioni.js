@@ -12,6 +12,14 @@
       `<div><a href="${url}" target="_blank" rel="noopener noreferrer" class="foto-link">Apri foto originale in nuova scheda ↗</a></div>`;
   }
 
+  function badgeClassificazioneHtml(s) {
+    const ufficio = s.ufficio_competente || "Altro";
+    const urgenza = String(s.urgenza || "media").toLowerCase();
+    const urgCls = urgenza === "alta" ? "tag-breaking" : urgenza === "bassa" ? "tag-normale" : "tag-warning";
+    const urgLbl = urgenza === "alta" ? "Urgenza alta" : urgenza === "bassa" ? "Urgenza bassa" : "Urgenza media";
+    return `<span class="tag">${esc(ufficio)}</span> <span class="tag ${urgCls}">${esc(urgLbl)}</span>`;
+  }
+
   function tabDaHash(rise, commenti) {
     const h = location.hash.slice(1);
     if (h === "commenti" || h.startsWith("c-")) return "commenti";
@@ -30,7 +38,7 @@
     const badge = bloccato ? '<span class="tag tag-ai">Bloccata da AI</span>' : '<span class="tag tag-nuova">Da esaminare</span>';
     return `<div class="card" id="r-${id}">
       <div class="ai-note ${bloccato ? "ai-note-bloccato" : ""}"><strong>Analisi AI:</strong> ${esc(s.esito_ai || "Non disponibile")}</div>
-      <div><strong>[${esc(s.categoria || "Segnalazione")}] ${esc(s.titolo)}</strong> ${badge}</div>
+      <div><strong>[${esc(s.categoria || "Segnalazione")}] ${esc(s.titolo)}</strong> ${badge} ${badgeClassificazioneHtml(s)}</div>
       <div class="meta-line">Ricevuta il ${esc(Area.formatData(s.creato_il))} · ID #${id}</div>
       <textarea id="edit-ris-${id}" rows="3" style="margin-top:10px;">${esc(s.contenuto)}</textarea>
       ${fotoHtml(s.foto_key, s.titolo)}
@@ -45,7 +53,7 @@
   function cardArchivio(s) {
     const id = Number(s.id);
     return `<div class="card nascosta" id="r-${id}">
-      <div><strong>[${esc(s.categoria || "Segnalazione")}] ${esc(s.titolo)}</strong> <span class="tag tag-nas">${esc(s.stato || "archiviata")}</span></div>
+      <div><strong>[${esc(s.categoria || "Segnalazione")}] ${esc(s.titolo)}</strong> <span class="tag tag-nas">${esc(s.stato || "archiviata")}</span> ${badgeClassificazioneHtml(s)}</div>
       <div class="meta-line">Ricevuta il ${esc(Area.formatData(s.creato_il))} · ID #${id}</div>
       <div class="testo-pre">${esc(s.contenuto)}</div>
       ${fotoHtml(s.foto_key, s.titolo)}

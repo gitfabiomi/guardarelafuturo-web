@@ -126,7 +126,7 @@ export async function handleContenutiGet(env) {
   try {
     await assicuraColonnaLivelloNotizie(env.DB);
     const notizie = await env.DB.prepare(
-      "SELECT id, titolo, contenuto, categoria, IFNULL(livello, 'normale') AS livello, commenti_abilitati, creato_il FROM notizie WHERE IFNULL(visibile, 1) = 1 ORDER BY CASE IFNULL(livello, 'normale') WHEN 'breaking' THEN 0 WHEN 'warning' THEN 1 ELSE 2 END ASC, creato_il DESC LIMIT 30"
+      "SELECT id, titolo, contenuto, categoria, IFNULL(livello, 'normale') AS livello, commenti_abilitati, creato_il FROM notizie WHERE IFNULL(visibile, 1) = 1 AND (expires_at IS NULL OR datetime(expires_at) > datetime('now')) ORDER BY CASE IFNULL(livello, 'normale') WHEN 'breaking' THEN 0 WHEN 'warning' THEN 1 ELSE 2 END ASC, creato_il DESC LIMIT 30"
     ).all();
 
     const post = await env.DB.prepare(

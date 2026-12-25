@@ -1,5 +1,5 @@
 // public/service-worker.js
-const CACHE_VERSION = "gf-parghelia-v28";
+const CACHE_VERSION = "gf-parghelia-v30";
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const DATA_CACHE = `${CACHE_VERSION}-data`;
 

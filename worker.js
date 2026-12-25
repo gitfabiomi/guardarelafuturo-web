@@ -22,9 +22,12 @@ import {
   handleAdminUsersPost,
   handleAdminUsersPatch,
   handleAdminUsersDelete,
-  handleAdminAuditGet
+  handleAdminAuditGet,
+  handleAdminAiSintesiPost,
+  handleAdminTestSyncAttiPost
 } from "./src/admin.js";
 import { eseguiPulizia } from "./src/retention.js";
+import { sincronizzaAttiNotizie } from "./src/digest.js";
 
 // ==========================================
 // ROUTER PRINCIPALE DEL WORKER + HEADER SICUREZZA
@@ -128,6 +131,10 @@ export default {
       response = await handleAdminUsersDelete(request, url, env);
     } else if (url.pathname === "/api/admin/audit" && request.method === "GET") {
       response = await handleAdminAuditGet(request, env);
+    } else if (url.pathname === "/api/admin/ai-sintesi" && request.method === "POST") {
+      response = await handleAdminAiSintesiPost(request, env);
+    } else if (url.pathname === "/api/admin/test-sync-atti-notizie" && request.method === "POST") {
+      response = await handleAdminTestSyncAttiPost(request, env);
     } else {
       response = await env.ASSETS.fetch(request);
     }
@@ -136,6 +143,10 @@ export default {
   },
 
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(eseguiPulizia(env));
+    if (event?.cron === "0 19 * * *") {
+      ctx.waitUntil(sincronizzaAttiNotizie(env));
+    } else {
+      ctx.waitUntil(eseguiPulizia(env));
+    }
   }
 };
