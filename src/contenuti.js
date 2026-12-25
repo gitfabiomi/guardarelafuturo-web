@@ -122,12 +122,47 @@ export async function handleLuoghiGet(env) {
   }
 }
 
+export async function leggiNotizieAttive(env) {
+  await assicuraColonnaLivelloNotizie(env.DB);
+  const notizieManuali = await env.DB.prepare(
+    `SELECT id, titolo, contenuto, categoria, IFNULL(livello, 'normale') AS livello, commenti_abilitati, creato_il, source_tg_id, immagine_url
+     FROM notizie
+     WHERE IFNULL(visibile, 1) = 1
+       AND source_tg_id IS NULL
+       AND source_drive_id IS NULL
+       AND (expires_at IS NULL OR datetime(expires_at) > datetime('now'))
+     ORDER BY CASE IFNULL(livello, 'normale') WHEN 'breaking' THEN 0 WHEN 'warning' THEN 1 ELSE 2 END ASC, creato_il DESC
+     LIMIT 30`
+  ).all();
+
+  const notizieTelegram = await env.DB.prepare(
+    `SELECT id, titolo, contenuto, categoria, IFNULL(livello, 'normale') AS livello, commenti_abilitati, creato_il, source_tg_id, immagine_url
+     FROM notizie
+     WHERE IFNULL(visibile, 1) = 1
+       AND source_tg_id IS NOT NULL
+       AND (
+         (expires_at IS NOT NULL AND datetime(expires_at) > datetime('now'))
+         OR (expires_at IS NULL AND datetime(creato_il, '+48 hours') > datetime('now'))
+       )
+     ORDER BY creato_il DESC
+     LIMIT 5`
+  ).all();
+
+  const ordineLivello = { breaking: 0, warning: 1, normale: 2 };
+  return [
+    ...(notizieManuali.results || []),
+    ...(notizieTelegram.results || [])
+  ].sort((a, b) => {
+    const la = ordineLivello[a.livello] ?? 2;
+    const lb = ordineLivello[b.livello] ?? 2;
+    if (la !== lb) return la - lb;
+    return String(b.creato_il || "").localeCompare(String(a.creato_il || ""));
+  });
+}
+
 export async function handleContenutiGet(env) {
   try {
-    await assicuraColonnaLivelloNotizie(env.DB);
-    const notizie = await env.DB.prepare(
-      "SELECT id, titolo, contenuto, categoria, IFNULL(livello, 'normale') AS livello, commenti_abilitati, creato_il, source_tg_id, immagine_url FROM notizie WHERE IFNULL(visibile, 1) = 1 AND (expires_at IS NULL OR datetime(expires_at) > datetime('now')) ORDER BY CASE IFNULL(livello, 'normale') WHEN 'breaking' THEN 0 WHEN 'warning' THEN 1 ELSE 2 END ASC, creato_il DESC LIMIT 30"
-    ).all();
+    const notizie = { results: await leggiNotizieAttive(env) };
 
     const post = await env.DB.prepare(
       "SELECT id, categoria, titolo, contenuto, foto_key, creato_il FROM post WHERE stato = 'approvato' AND solo_privato = 0 ORDER BY creato_il DESC LIMIT 50"
