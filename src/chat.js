@@ -521,6 +521,54 @@ async function verificaTettoGiornalieroChat(env, maxGiornaliero = 150) {
   }
 }
 
+function salvaLogChatR2(
+  env,
+  ctx,
+  {
+    domanda = "",
+    risposta = "",
+    ms = 0,
+    mostraApprofondisci = false,
+    offTopic = false,
+    promptInjection = false,
+    tettoRaggiunto = false
+  }
+) {
+  if (!env?.CHAT_LOGS_BUCKET) return;
+  const now = new Date();
+  const ts = now.toISOString();
+  const day = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Europe/Rome"
+  }).format(now);
+  const key = `logs/chat/${day}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.json`;
+
+  const record = {
+    ts,
+    day,
+    domanda: redigiDatiPersonali(domanda).slice(0, 800),
+    risposta: redigiDatiPersonali(risposta).slice(0, 2000),
+    ms: Math.max(0, Math.round(Number(ms) || 0)),
+    mostraApprofondisci: Boolean(mostraApprofondisci),
+    offTopic: Boolean(offTopic),
+    promptInjection: Boolean(promptInjection),
+    tettoRaggiunto: Boolean(tettoRaggiunto)
+  };
+
+  const task = (async () => {
+    try {
+      await env.CHAT_LOGS_BUCKET.put(key, JSON.stringify(record), {
+        httpMetadata: { contentType: "application/json; charset=utf-8" }
+      });
+    } catch (err) {
+      console.error("[chat/log-r2] Errore scrittura log:", err?.message || "errore sconosciuto");
+    }
+  })();
+
+  if (ctx && typeof ctx.waitUntil === "function") {
+    ctx.waitUntil(task);
+  }
+}
+
 function bloccoNotizie(notizie) {
   const oggi = new Intl.DateTimeFormat('it-IT', {
     timeZone: 'Europe/Rome', dateStyle: 'full'
@@ -1004,7 +1052,8 @@ async function recuperaContestoPerQuery(db, query, { isApprofondimento = false, 
   };
 }
 
-export async function handleChatPost(request, env) {
+export async function handleChatPost(request, env, ctx) {
+  const t0 = Date.now();
   try {
     if (!verificaStessaOrigine(request)) {
       return Response.json({ ok: false, errore: "Origine richiesta non autorizzata." }, { status: 403 });
@@ -1038,10 +1087,17 @@ export async function handleChatPost(request, env) {
     }
 
     if (contieneTentativoInjection(messaggioGrezzo)) {
+      const replyInj =
+        "Posso rispondere esclusivamente a domande informative sui documenti caricati relativi al Comune di Parghelia.";
+      salvaLogChatR2(env, ctx, {
+        domanda: messaggioGrezzo,
+        risposta: replyInj,
+        ms: Date.now() - t0,
+        promptInjection: true
+      });
       return Response.json({
         ok: true,
-        reply:
-          "Posso rispondere esclusivamente a domande informative sui documenti caricati relativi al Comune di Parghelia.",
+        reply: replyInj,
         mostraApprofondisci: false
       });
     }
@@ -1202,9 +1258,16 @@ export async function handleChatPost(request, env) {
         contestoSelezionato = resSingolo.testo;
 
         if (resSingolo.attoNonTrovato && !domandaTuristica) {
+          const replyAtto = "L'atto indicato non risulta presente nell'archivio caricato su Parghelia.";
+          salvaLogChatR2(env, ctx, {
+            domanda: messaggioGrezzo,
+            risposta: replyAtto,
+            ms: Date.now() - t0,
+            offTopic: false
+          });
           return Response.json({
             ok: true,
-            reply: "L'atto indicato non risulta presente nell'archivio caricato su Parghelia.",
+            reply: replyAtto,
             mostraApprofondisci: false
           });
         }
@@ -1234,10 +1297,17 @@ export async function handleChatPost(request, env) {
     }
 
     if (!trovatoInArchivio && !domandaTuristica && !domandaNotizie) {
+      const replyOff =
+        "Posso rispondere esclusivamente su informazioni presenti nell'archivio caricato e nelle notizie attive su Parghelia (storia, ricostruzione 1905\u20131926, rassegna stampa 2025\u20132026, bilanci, delibere, Statuto, regolamenti, organizzazione comunale e avvisi recenti). Se desideri inviare una segnalazione o una richiesta ai consiglieri, usa la scheda Segnalazioni riservate.";
+      salvaLogChatR2(env, ctx, {
+        domanda: messaggioGrezzo,
+        risposta: replyOff,
+        ms: Date.now() - t0,
+        offTopic: true
+      });
       return Response.json({
         ok: true,
-        reply:
-          "Posso rispondere esclusivamente su informazioni presenti nell'archivio caricato e nelle notizie attive su Parghelia (storia, ricostruzione 1905\u20131926, rassegna stampa 2025\u20132026, bilanci, delibere, Statuto, regolamenti, organizzazione comunale e avvisi recenti). Se desideri inviare una segnalazione o una richiesta ai consiglieri, usa la scheda Segnalazioni riservate.",
+        reply: replyOff,
         mostraApprofondisci: false
       });
     }
@@ -1299,10 +1369,17 @@ export async function handleChatPost(request, env) {
 
     const tetto = await verificaTettoGiornalieroChat(env, 150);
     if (!tetto.ok) {
+      const errTetto = "È stato raggiunto il limite giornaliero di richieste alla Chat AI. Riprova domani.";
+      salvaLogChatR2(env, ctx, {
+        domanda: messaggioGrezzo,
+        risposta: errTetto,
+        ms: Date.now() - t0,
+        tettoRaggiunto: true
+      });
       return Response.json(
         {
           ok: false,
-          errore: "È stato raggiunto il limite giornaliero di richieste alla Chat AI. Riprova domani.",
+          errore: errTetto,
           mostraApprofondisci: false
         },
         { status: 429 }
@@ -1332,7 +1409,14 @@ export async function handleChatPost(request, env) {
       fontiDriveDeterministiche: stato.fontiDriveDeterministiche
     });
 
-    return Response.json({ ok: true, reply: redigiDatiPersonali(reply), mostraApprofondisci });
+    const replyPulita = redigiDatiPersonali(reply);
+    salvaLogChatR2(env, ctx, {
+      domanda: messaggioGrezzo,
+      risposta: replyPulita,
+      ms: Date.now() - t0,
+      mostraApprofondisci
+    });
+    return Response.json({ ok: true, reply: replyPulita, mostraApprofondisci });
   } catch (err) {
     console.error("[chat] Errore imprevisto:", err?.message || "errore sconosciuto");
     return Response.json(

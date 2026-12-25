@@ -25,10 +25,9 @@ import {
   handleAdminUsersDelete,
   handleAdminAuditGet,
   handleAdminAiSintesiPost,
-  handleAdminTestSyncAttiPost
+  handleAdminChatLogsGet
 } from "./src/admin.js";
 import { eseguiPulizia } from "./src/retention.js";
-import { sincronizzaAttiNotizie } from "./src/digest.js";
 import { sincronizzaAlertParghelia } from "./src/telegram-sync.js";
 
 // ==========================================
@@ -104,7 +103,7 @@ export default {
     } else if (url.pathname === "/api/invia" && request.method === "POST") {
       response = await handleInviaPost(request, env, ctx);
     } else if (url.pathname === "/api/chat" && request.method === "POST") {
-      response = await handleChatPost(request, env);
+      response = await handleChatPost(request, env, ctx);
     } else if (url.pathname === "/api/login" && request.method === "POST") {
       response = await handleLoginPost(request, env);
     } else if (url.pathname === "/api/logout" && request.method === "POST") {
@@ -137,8 +136,8 @@ export default {
       response = await handleAdminAuditGet(request, env);
     } else if (url.pathname === "/api/admin/ai-sintesi" && request.method === "POST") {
       response = await handleAdminAiSintesiPost(request, env);
-    } else if (url.pathname === "/api/admin/test-sync-atti-notizie" && request.method === "POST") {
-      response = await handleAdminTestSyncAttiPost(request, env);
+    } else if (url.pathname === "/api/admin/chat-logs" && request.method === "GET") {
+      response = await handleAdminChatLogsGet(request, url, env);
     } else {
       response = await env.ASSETS.fetch(request);
     }
@@ -147,9 +146,7 @@ export default {
   },
 
   async scheduled(event, env, ctx) {
-    if (event?.cron === "0 19 * * *") {
-      ctx.waitUntil(sincronizzaAttiNotizie(env));
-    } else if (event?.cron === "*/30 * * * *") {
+    if (event?.cron === "*/30 * * * *") {
       ctx.waitUntil(sincronizzaAlertParghelia(env));
     } else {
       ctx.waitUntil(eseguiPulizia(env));

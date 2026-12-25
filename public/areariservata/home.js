@@ -60,6 +60,7 @@
     if (tilesNav) tilesNav.classList.toggle("hidden", deveCambiarePass);
 
     el("tile-admins")?.classList.toggle("hidden", !isSuper);
+    el("tile-chat-logs")?.classList.toggle("hidden", !isSuper);
     document.querySelector('a.tile[href="/areariservata/segnalazioni.html"]')?.classList.toggle("hidden", !ha("segnalazioni.read"));
     document.querySelector('a.tile[href="/areariservata/notizie.html"]')?.classList.toggle("hidden", !ha("kb.manage"));
     document.querySelector('a.tile[href="/areariservata/luoghi.html"]')?.classList.toggle("hidden", !ha("kb.manage"));

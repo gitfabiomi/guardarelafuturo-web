@@ -26,8 +26,15 @@ export async function eseguiPulizia(env) {
       .run();
 
     // Pulizia post Telegram (alertparghelia) scaduti + relative locandine R2
+    // Rispetta expires_at (estratto da Vision o fallback +48h); mai tocca le notizie manuali.
     const tgScaduti = await env.DB.prepare(
-      "SELECT id, immagine_url FROM notizie WHERE source_tg_id IS NOT NULL AND expires_at IS NOT NULL AND datetime(expires_at) <= datetime('now') LIMIT 50"
+      `SELECT id, immagine_url FROM notizie
+       WHERE source_tg_id IS NOT NULL
+         AND (
+           (expires_at IS NOT NULL AND datetime(expires_at) <= datetime('now'))
+           OR (expires_at IS NULL AND datetime(creato_il, '+48 hours') <= datetime('now'))
+         )
+       LIMIT 50`
     ).all();
 
     for (const row of tgScaduti?.results || []) {
@@ -43,7 +50,12 @@ export async function eseguiPulizia(env) {
     }
 
     await env.DB.prepare(
-      "DELETE FROM notizie WHERE source_tg_id IS NOT NULL AND expires_at IS NOT NULL AND datetime(expires_at) <= datetime('now')"
+      `DELETE FROM notizie
+       WHERE source_tg_id IS NOT NULL
+         AND (
+           (expires_at IS NOT NULL AND datetime(expires_at) <= datetime('now'))
+           OR (expires_at IS NULL AND datetime(creato_il, '+48 hours') <= datetime('now'))
+         )`
     ).run();
   } catch (err) {
     console.error("[retention] Errore pulizia periodica:", err.message);

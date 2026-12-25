@@ -21,6 +21,10 @@ binding = "AI"
 binding = "FOTO_BUCKET"
 bucket_name = "guardarelafuturo-foto"
 
+[[r2_buckets]]
+binding = "CHAT_LOGS_BUCKET"
+bucket_name = "guardarelafuturo-logs"
+
 # Rate limiting nativo Cloudflare per login, invio segnalazioni e chat AI.
 [[ratelimits]]
 name = "RL_LOGIN"
@@ -37,9 +41,9 @@ name = "RL_CHAT"
 namespace_id = "1003"
 simple = { limit = 12, period = 60 }
 
-# Pulizia giornaliera (03:00 UTC), digest atti (19:00 UTC) e sync alertparghelia (ogni 30 min).
+# Pulizia giornaliera (03:00 UTC) e sync alertparghelia (ogni 30 min).
 [triggers]
-crons = ["0 3 * * *", "0 19 * * *", "*/30 * * * *"]
+crons = ["0 3 * * *", "*/30 * * * *"]
 
 [observability]
 enabled = true

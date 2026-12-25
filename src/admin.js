@@ -21,7 +21,6 @@ import {
   assicuraColonnaLivelloNotizie
 } from "./contenuti.js";
 import { inviaNotificaAuditRbac } from "./telegram.js";
-import { sincronizzaAttiNotizie } from "./digest.js";
 import { AI_MODELS, eseguiModelloAi, estraiTestoRispostaAi } from "./ai-models.js";
 
 const STATI_AMMESSI = new Set([
@@ -1136,20 +1135,73 @@ Regole obbligatorie:
   }
 }
 
-export async function handleAdminTestSyncAttiPost(request, env) {
-  if (!verificaStessaOrigine(request)) {
-    return Response.json({ ok: false, errore: "Origine richiesta non autorizzata (CSRF)." }, { status: 403 });
-  }
-
+export async function handleAdminChatLogsGet(request, url, env) {
   const auth = await requirePermission(request, env, "admins.manage");
   if (!auth.ok) return auth.response;
 
+  const defaultDay = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Europe/Rome"
+  }).format(new Date());
+  const rawDay = String(url.searchParams.get("day") || "").trim();
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(rawDay) ? rawDay : defaultDay;
+
+  if (!env?.CHAT_LOGS_BUCKET) {
+    return Response.json({ ok: false, errore: "Bucket log chat non configurato." }, { status: 503 });
+  }
+
   try {
-    const originUrl = new URL(request.url).origin;
-    const risultato = await sincronizzaAttiNotizie(env, originUrl);
-    return Response.json(risultato, { status: risultato.ok ? 200 : 500 });
+    const listed = await env.CHAT_LOGS_BUCKET.list({
+      prefix: `logs/chat/${day}/`,
+      limit: 1000
+    });
+
+    const objects = Array.isArray(listed?.objects) ? listed.objects : [];
+    const sorted = [...objects]
+      .sort((a, b) => String(b.key || "").localeCompare(String(a.key || "")))
+      .slice(0, 100);
+
+    const items = (
+      await Promise.all(
+        sorted.map(async (obj) => {
+          try {
+            const file = await env.CHAT_LOGS_BUCKET.get(obj.key);
+            if (!file) return null;
+            const parsed = await file.json();
+            return parsed && typeof parsed === "object" ? parsed : null;
+          } catch {
+            return null;
+          }
+        })
+      )
+    )
+      .filter(Boolean)
+      .sort((a, b) => String(b.ts || "").localeCompare(String(a.ts || "")));
+
+    let okCount = 0;
+    let offTopic = 0;
+    let promptInjection = 0;
+    let tettoRaggiunto = 0;
+    let msSum = 0;
+
+    for (const item of items) {
+      if (item.promptInjection) promptInjection += 1;
+      else if (item.tettoRaggiunto) tettoRaggiunto += 1;
+      else if (item.offTopic) offTopic += 1;
+      else okCount += 1;
+      msSum += Math.max(0, Number(item.ms) || 0);
+    }
+
+    const total = items.length;
+    const avgMs = total > 0 ? Math.round(msSum / total) : 0;
+
+    return Response.json({
+      ok: true,
+      day,
+      stats: { total, ok: okCount, offTopic, promptInjection, tettoRaggiunto, avgMs },
+      items
+    });
   } catch (err) {
-    console.error("[admin/test-sync-atti] Errore:", err?.message || "errore sconosciuto");
-    return Response.json({ ok: false, errore: "Errore durante la sincronizzazione atti-notizie." }, { status: 500 });
+    console.error("[admin/chat-logs] Errore lettura R2:", err?.message || "errore sconosciuto");
+    return Response.json({ ok: false, errore: "Errore lettura log chat AI." }, { status: 500 });
   }
 }

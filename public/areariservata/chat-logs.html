@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#1b2f5c" />
+  <title>Log Chat AI – Area riservata</title>
+  <link rel="stylesheet" href="/style.css" />
+  <link rel="stylesheet" href="/areariservata/area.css" />
+</head>
+<body class="area">
+  <header class="area-bar" id="area-bar"></header>
+  <main class="area-main">
+    <h1 class="sr-only">Log Chat AI</h1>
+
+    <div id="cl-denied" class="card hidden">
+      <h2>Accesso negato</h2>
+      <p class="meta-line">Solo il Super Admin può consultare i log anonimizzati della Chat AI.</p>
+    </div>
+
+    <div id="cl-content" class="hidden">
+      <section class="card">
+        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
+          <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+            <label for="cl-day" class="meta-line" style="margin:0;">Data:</label>
+            <input type="date" id="cl-day" style="width:auto; margin:0; padding:6px 10px;" />
+            <button type="button" id="btn-cl-refresh" class="btn btn-sm" style="margin:0;">↻ Aggiorna</button>
+          </div>
+          <div id="cl-filters" style="display:flex; flex-wrap:wrap; gap:6px;">
+            <button type="button" class="btn btn-sm" data-cl-filter="tutti">Tutti</button>
+            <button type="button" class="btn btn-sm btn-sec" data-cl-filter="anomalie">Solo anomalie</button>
+            <button type="button" class="btn btn-sm btn-sec" data-cl-filter="ai">Solo AI</button>
+          </div>
+        </div>
+
+        <div id="cl-stats" class="chips" style="margin-top:12px;"></div>
+      </section>
+
+      <section class="card">
+        <h2 style="margin:0 0 10px;">Eventi registrati <span id="cl-count" class="meta-line"></span></h2>
+        <div id="cl-list"></div>
+      </section>
+    </div>
+  </main>
+  <script src="/areariservata/area.js"></script>
+  <script src="/areariservata/chat-logs.js"></script>
+</body>
+</html>
