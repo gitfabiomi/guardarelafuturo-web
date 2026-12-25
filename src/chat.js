@@ -446,10 +446,8 @@ function rifinisciRispostaChat(
 
 function redigiDatiPersonali(testo) {
   return String(testo || "")
-    .replace(
-      /^[ \t]*(?:mittente|da|a|destinatario|reply-to|message-id|posta\s+certificata|ricevuta\s+di\s+avvenuta\s+consegna|ricevuta\s+di\s+accettazione)\b.*$/gim,
-      ""
-    )
+    .replace(/^[ \t]*(?:mittente|da|a|destinatario|reply-to|message-id)\s*:.*$/gim, "")
+    .replace(/^[ \t]*(?:posta\s+certificata|ricevuta\s+di\s+avvenuta\s+consegna|ricevuta\s+di\s+accettazione)\b.*$/gim, "")
     .replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, "[email rimossa]")
     .replace(/\b[A-Z]{6}\d{2}[A-Z]\d{2}[A-Z]\d{3}[A-Z]\b/g, "[codice fiscale rimosso]")
     .replace(/(?:\+39[\s.-]?\d{2,4}[\s.-]?\d{5,8}|\b3\d{2}[\s.-]?\d{6,7}\b|\b0[1-9]\d{0,2}[\s.-]?\d{5,8}\b)/g, "[telefono rimosso]")
@@ -461,15 +459,23 @@ async function verificaTettoGiornalieroChat(env, maxGiornaliero = 150) {
   if (!env?.DB) return { ok: true, count: 0 };
   try {
     await env.DB.prepare(
-      "CREATE TABLE IF NOT EXISTS chat_daily_usage (day TEXT PRIMARY KEY, count INTEGER NOT NULL DEFAULT 0)"
+      "CREATE TABLE IF NOT EXISTS chat_daily_usage (day TEXT PRIMARY KEY, count INTEGER NOT NULL DEFAULT 0, last_alert_pct INTEGER NOT NULL DEFAULT 0)"
     ).run();
+
+    try {
+      await env.DB.prepare(
+        "ALTER TABLE chat_daily_usage ADD COLUMN last_alert_pct INTEGER NOT NULL DEFAULT 0"
+      ).run();
+    } catch {
+      // Colonna già presente
+    }
 
     const giorno = new Intl.DateTimeFormat("sv-SE", {
       timeZone: "Europe/Rome"
     }).format(new Date());
 
     const row = await env.DB.prepare(
-      `INSERT INTO chat_daily_usage (day, count) VALUES (?, 1)
+      `INSERT INTO chat_daily_usage (day, count, last_alert_pct) VALUES (?, 1, 0)
        ON CONFLICT(day) DO UPDATE SET count = count + 1
        RETURNING count`
     )
@@ -477,6 +483,37 @@ async function verificaTettoGiornalieroChat(env, maxGiornaliero = 150) {
       .first();
 
     const count = Number(row?.count || 0);
+    const soglia = Math.floor((count / maxGiornaliero) * 5) * 20;
+
+    if (soglia >= 20 && soglia <= 100) {
+      const upd = await env.DB.prepare(
+        "UPDATE chat_daily_usage SET last_alert_pct = ? WHERE day = ? AND last_alert_pct < ?"
+      )
+        .bind(soglia, giorno, soglia)
+        .run();
+
+      if ((upd?.meta?.changes || 0) > 0) {
+        const token = String(env.TELEGRAM_BOT_TOKEN || "").trim();
+        const chatId = String(env.TELEGRAM_CHAT_ID || "").trim();
+        if (token && chatId) {
+          try {
+            await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              signal: AbortSignal.timeout(3000),
+              body: JSON.stringify({
+                chat_id: chatId,
+                text: `⚠️ Chat AI Guardare al Futuro: raggiunto il ${soglia}% della quota giornaliera (${count}/${maxGiornaliero} richieste, ~${count * 42} neuroni stimati) - ${giorno}`,
+                disable_web_page_preview: true
+              })
+            });
+          } catch (tgErr) {
+            console.error("[chat/alert] Errore invio Telegram:", tgErr?.message || "errore sconosciuto");
+          }
+        }
+      }
+    }
+
     return { ok: count <= maxGiornaliero, count };
   } catch (err) {
     console.error("[chat] Errore verifica tetto giornaliero:", err?.message || "errore sconosciuto");
