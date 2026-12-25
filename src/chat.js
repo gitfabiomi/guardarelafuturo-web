@@ -614,7 +614,16 @@ async function cercaDriveFilesEsatti(db, ref, maxGruppo = 8) {
       const res = await db.prepare(
         `SELECT name, path, folder, mod_time, drive_url
          FROM drive_files
-         WHERE name NOT LIKE '%_metadati.json' AND (${clauses})
+         WHERE name NOT LIKE '%_metadati.json'
+           AND LOWER(IFNULL(folder, '')) NOT LIKE '%10_pec_legalmail%'
+           AND LOWER(IFNULL(folder, '')) NOT LIKE '%legalmail%'
+           AND LOWER(IFNULL(path, '')) NOT LIKE '%10_pec_legalmail%'
+           AND LOWER(IFNULL(path, '')) NOT LIKE '%legalmail%'
+           AND LOWER(IFNULL(name, '')) NOT LIKE '%postacert%'
+           AND LOWER(IFNULL(name, '')) NOT LIKE '%daticert%'
+           AND LOWER(IFNULL(name, '')) NOT LIKE '%.eml'
+           AND LOWER(IFNULL(name, '')) NOT LIKE 'conferma-%'
+           AND (${clauses})
          ORDER BY name ASC
          LIMIT ?`
       )
@@ -639,7 +648,16 @@ async function cercaDriveFilesEsatti(db, ref, maxGruppo = 8) {
       const res = await db.prepare(
         `SELECT name, path, folder, mod_time, drive_url
          FROM drive_files
-         WHERE name NOT LIKE '%_metadati.json' AND (${clauses})
+         WHERE name NOT LIKE '%_metadati.json'
+           AND LOWER(IFNULL(folder, '')) NOT LIKE '%10_pec_legalmail%'
+           AND LOWER(IFNULL(folder, '')) NOT LIKE '%legalmail%'
+           AND LOWER(IFNULL(path, '')) NOT LIKE '%10_pec_legalmail%'
+           AND LOWER(IFNULL(path, '')) NOT LIKE '%legalmail%'
+           AND LOWER(IFNULL(name, '')) NOT LIKE '%postacert%'
+           AND LOWER(IFNULL(name, '')) NOT LIKE '%daticert%'
+           AND LOWER(IFNULL(name, '')) NOT LIKE '%.eml'
+           AND LOWER(IFNULL(name, '')) NOT LIKE 'conferma-%'
+           AND (${clauses})
          ORDER BY mod_time DESC
          LIMIT 10`
       )
@@ -671,7 +689,16 @@ async function cercaDriveFilesEsatti(db, ref, maxGruppo = 8) {
       const groupRes = await db.prepare(
         `SELECT name, path, folder, mod_time, drive_url
          FROM drive_files
-         WHERE name NOT LIKE '%_metadati.json' AND (${pClauses})
+         WHERE name NOT LIKE '%_metadati.json'
+           AND LOWER(IFNULL(folder, '')) NOT LIKE '%10_pec_legalmail%'
+           AND LOWER(IFNULL(folder, '')) NOT LIKE '%legalmail%'
+           AND LOWER(IFNULL(path, '')) NOT LIKE '%10_pec_legalmail%'
+           AND LOWER(IFNULL(path, '')) NOT LIKE '%legalmail%'
+           AND LOWER(IFNULL(name, '')) NOT LIKE '%postacert%'
+           AND LOWER(IFNULL(name, '')) NOT LIKE '%daticert%'
+           AND LOWER(IFNULL(name, '')) NOT LIKE '%.eml'
+           AND LOWER(IFNULL(name, '')) NOT LIKE 'conferma-%'
+           AND (${pClauses})
          ORDER BY name ASC
          LIMIT ?`
       )
@@ -719,7 +746,16 @@ async function cercaDriveFilesGenerici(db, queryRicerca, maxRisultati = 4) {
     const res = await db.prepare(
       `SELECT name, path, folder, mod_time, drive_url, (${scoreExprs.join(" + ")}) AS sql_score
        FROM drive_files
-       WHERE name NOT LIKE '%_metadati.json' AND (${likeClauses.join(" OR ")})
+       WHERE name NOT LIKE '%_metadati.json'
+         AND LOWER(IFNULL(folder, '')) NOT LIKE '%10_pec_legalmail%'
+         AND LOWER(IFNULL(folder, '')) NOT LIKE '%legalmail%'
+         AND LOWER(IFNULL(path, '')) NOT LIKE '%10_pec_legalmail%'
+         AND LOWER(IFNULL(path, '')) NOT LIKE '%legalmail%'
+         AND LOWER(IFNULL(name, '')) NOT LIKE '%postacert%'
+         AND LOWER(IFNULL(name, '')) NOT LIKE '%daticert%'
+         AND LOWER(IFNULL(name, '')) NOT LIKE '%.eml'
+         AND LOWER(IFNULL(name, '')) NOT LIKE 'conferma-%'
+         AND (${likeClauses.join(" OR ")})
        ORDER BY sql_score DESC, mod_time DESC
        LIMIT 30`
     )
