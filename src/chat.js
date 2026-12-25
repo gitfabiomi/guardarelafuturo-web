@@ -444,15 +444,56 @@ function rifinisciRispostaChat(
   return { reply: testo, mostraApprofondisci };
 }
 
+function redigiDatiPersonali(testo) {
+  return String(testo || "")
+    .replace(
+      /^[ \t]*(?:mittente|da|a|destinatario|reply-to|message-id|posta\s+certificata|ricevuta\s+di\s+avvenuta\s+consegna|ricevuta\s+di\s+accettazione)\b.*$/gim,
+      ""
+    )
+    .replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, "[email rimossa]")
+    .replace(/\b[A-Z]{6}\d{2}[A-Z]\d{2}[A-Z]\d{3}[A-Z]\b/g, "[codice fiscale rimosso]")
+    .replace(/(?:\+39[\s.-]?\d{2,4}[\s.-]?\d{5,8}|\b3\d{2}[\s.-]?\d{6,7}\b|\b0[1-9]\d{0,2}[\s.-]?\d{5,8}\b)/g, "[telefono rimosso]")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+async function verificaTettoGiornalieroChat(env, maxGiornaliero = 150) {
+  if (!env?.DB) return { ok: true, count: 0 };
+  try {
+    await env.DB.prepare(
+      "CREATE TABLE IF NOT EXISTS chat_daily_usage (day TEXT PRIMARY KEY, count INTEGER NOT NULL DEFAULT 0)"
+    ).run();
+
+    const giorno = new Intl.DateTimeFormat("sv-SE", {
+      timeZone: "Europe/Rome"
+    }).format(new Date());
+
+    const row = await env.DB.prepare(
+      `INSERT INTO chat_daily_usage (day, count) VALUES (?, 1)
+       ON CONFLICT(day) DO UPDATE SET count = count + 1
+       RETURNING count`
+    )
+      .bind(giorno)
+      .first();
+
+    const count = Number(row?.count || 0);
+    return { ok: count <= maxGiornaliero, count };
+  } catch (err) {
+    console.error("[chat] Errore verifica tetto giornaliero:", err?.message || "errore sconosciuto");
+    return { ok: true, count: 0 };
+  }
+}
+
 function bloccoNotizie(notizie) {
   const oggi = new Intl.DateTimeFormat('it-IT', {
     timeZone: 'Europe/Rome', dateStyle: 'full'
   }).format(new Date());
 
-  const pulisci = (t, max) => String(t ?? '')
-    .replace(/https?:\/\/\S+/g, '')
-    .replace(/[<>]/g, ' ')
-    .slice(0, max);
+  const pulisci = (t, max) => redigiDatiPersonali(
+    String(t ?? '')
+      .replace(/https?:\/\/\S+/g, '')
+      .replace(/[<>]/g, ' ')
+  ).slice(0, max);
 
   const righe = notizie.slice(0, 8).map(n =>
     `- [pubblicata il ${String(n.creato_il).slice(0, 10)}] ` +
@@ -722,6 +763,10 @@ async function cercaChunkKbConSoglia(db, queryRicerca, limiteChunk, maxCharsChun
        FROM kb_chunks_fts f
        JOIN kb_chunks c ON c.id = f.rowid
        WHERE kb_chunks_fts MATCH ? AND c.visibile = 1
+         AND LOWER(IFNULL(c.titolo, '')) NOT LIKE 'conferma-%'
+         AND LOWER(IFNULL(c.titolo, '')) NOT LIKE 'ricevuta%'
+         AND LOWER(IFNULL(c.contenuto, '')) NOT LIKE '%ricevuta di avvenuta consegna%'
+         AND LOWER(IFNULL(c.contenuto, '')) NOT LIKE '%ricevuta di accettazione%'
        ORDER BY bm25(kb_chunks_fts, 5.0, 3.0, 1.0)
        LIMIT ?`
     )
@@ -748,8 +793,10 @@ async function cercaChunkKbConSoglia(db, queryRicerca, limiteChunk, maxCharsChun
     const blocchi = [];
     let totaleChars = 0;
     for (const c of filtrati.slice(0, limiteChunk)) {
-      const titoloPulito = sanitizzaTestoPerPrompt(c.titolo, 160);
-      const corpoPulito = String(c.contenuto || "").replace(/<\/?(archivio_documentale|luoghi_turistici|notizie_attive|domande_precedenti|risposta_gia_data)>/gi, "");
+      const titoloPulito = redigiDatiPersonali(sanitizzaTestoPerPrompt(c.titolo, 160));
+      const corpoPulito = redigiDatiPersonali(
+        String(c.contenuto || "").replace(/<\/?(archivio_documentale|luoghi_turistici|notizie_attive|domande_precedenti|risposta_gia_data)>/gi, "")
+      );
       const rifFonte = c.url_fonte ? `[${c.fonte}](${c.url_fonte})` : c.fonte;
       const blocco = `### [${c.categoria}] ${titoloPulito}\nFonte: ${rifFonte}\n${corpoPulito}`;
       if (totaleChars + blocco.length > maxCharsChunk) {
@@ -1176,6 +1223,18 @@ export async function handleChatPost(request, env) {
       ? Math.min(750 + 380 * puntiElenco.length, 2600)
       : (isApprofondimento ? 1600 : 950);
 
+    const tetto = await verificaTettoGiornalieroChat(env, 150);
+    if (!tetto.ok) {
+      return Response.json(
+        {
+          ok: false,
+          errore: "È stato raggiunto il limite giornaliero di richieste alla Chat AI. Riprova domani.",
+          mostraApprofondisci: false
+        },
+        { status: 429 }
+      );
+    }
+
     const aiResp = await eseguiModelloAi(env, AI_MODELS.general, {
       messages: messaggiModello,
       max_tokens: maxTokens,
@@ -1199,7 +1258,7 @@ export async function handleChatPost(request, env) {
       fontiDriveDeterministiche: stato.fontiDriveDeterministiche
     });
 
-    return Response.json({ ok: true, reply, mostraApprofondisci });
+    return Response.json({ ok: true, reply: redigiDatiPersonali(reply), mostraApprofondisci });
   } catch (err) {
     console.error("[chat] Errore imprevisto:", err?.message || "errore sconosciuto");
     return Response.json(
