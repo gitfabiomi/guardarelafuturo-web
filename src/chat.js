@@ -181,9 +181,9 @@ function estraiTerminiSignificativi(testo, limite = 10, includiNumeriBrevi = fal
 }
 
 function costruisciQueryFts(testo) {
-  const unici = estraiTerminiSignificativi(testo, 10, false);
+  const unici = estraiTerminiSignificativi(testo, 10, true);
   return unici
-    .map((t) => (t.length >= 4 && !/^\d+$/.test(t) ? `"${t}"*` : `"${t}"`))
+    .map((t) => (t.length >= 5 && !/^\d+$/.test(t) ? `"${t.slice(0, -1)}"*` : `"${t}"`))
     .join(" OR ");
 }
 
@@ -722,7 +722,7 @@ async function cercaChunkKbConSoglia(db, queryRicerca, limiteChunk, maxCharsChun
        FROM kb_chunks_fts f
        JOIN kb_chunks c ON c.id = f.rowid
        WHERE kb_chunks_fts MATCH ? AND c.visibile = 1
-       ORDER BY bm25(kb_chunks_fts, 4.0, 2.0, 1.0)
+       ORDER BY bm25(kb_chunks_fts, 5.0, 3.0, 1.0)
        LIMIT ?`
     )
       .bind(ftsQuery, Math.max(limiteChunk * 2, 8))
@@ -739,7 +739,8 @@ async function cercaChunkKbConSoglia(db, queryRicerca, limiteChunk, maxCharsChun
       }
       let matchCount = 0;
       for (const t of termini) {
-        if (hay.includes(t)) matchCount += 1;
+        const stem = t.length >= 5 && !/^\d+$/.test(t) ? t.slice(0, -1) : t;
+        if (hay.includes(stem)) matchCount += 1;
       }
       return matchCount >= minMatch;
     });
@@ -748,7 +749,7 @@ async function cercaChunkKbConSoglia(db, queryRicerca, limiteChunk, maxCharsChun
     let totaleChars = 0;
     for (const c of filtrati.slice(0, limiteChunk)) {
       const titoloPulito = sanitizzaTestoPerPrompt(c.titolo, 160);
-      const corpoPulito = String(c.contenuto || "").replace(/<\/?(archivio_documentale|luoghi_turistici|domande_precedenti|risposta_gia_data)>/gi, "");
+      const corpoPulito = String(c.contenuto || "").replace(/<\/?(archivio_documentale|luoghi_turistici|notizie_attive|domande_precedenti|risposta_gia_data)>/gi, "");
       const rifFonte = c.url_fonte ? `[${c.fonte}](${c.url_fonte})` : c.fonte;
       const blocco = `### [${c.categoria}] ${titoloPulito}\nFonte: ${rifFonte}\n${corpoPulito}`;
       if (totaleChars + blocco.length > maxCharsChunk) {
