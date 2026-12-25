@@ -60,3 +60,53 @@ export async function inviaNotificaTelegram(env, { categoria, titolo, esitoAi, h
     console.error("[telegram] Eccezione durante l'invio:", err && err.message ? err.message : "errore sconosciuto");
   }
 }
+
+const AZIONI_RBAC_CRITICHE = new Set([
+  "user.create",
+  "user.delete",
+  "user.suspend",
+  "user.activate",
+  "user.update_perms",
+  "user.reset_password",
+  "user.reset_totp",
+  "user.change_password",
+  "user.reset_password_email"
+]);
+
+export async function inviaNotificaAuditRbac(env, { actor, action, targetUsername, details }) {
+  if (!AZIONI_RBAC_CRITICHE.has(String(action || ""))) return;
+
+  const token = String(env.TELEGRAM_BOT_TOKEN || "").trim();
+  const chatId = String(env.TELEGRAM_CHAT_ID || "").trim();
+  if (!token || !chatId) return;
+
+  const righe = [
+    "🛡️ <b>Evento sicurezza RBAC – Area riservata</b>",
+    "",
+    `<b>Azione:</b> <code>${escapeHtmlTelegram(action)}</code>`,
+    `<b>Eseguita da:</b> ${escapeHtmlTelegram(actor || "sconosciuto")}`,
+    targetUsername ? `<b>Account target:</b> <code>${escapeHtmlTelegram(targetUsername)}</code>` : null,
+    details && Object.keys(details).length
+      ? `<b>Dettagli:</b> <code>${escapeHtmlTelegram(JSON.stringify(details).slice(0, 200))}</code>`
+      : null
+  ].filter(Boolean);
+
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(3000),
+      body: JSON.stringify({
+        chat_id: chatId,
+        text: righe.join("\n"),
+        parse_mode: "HTML",
+        disable_web_page_preview: true
+      })
+    });
+    if (!res.ok) {
+      console.error("[telegram/rbac] Invio rifiutato da Telegram. HTTP:", res.status);
+    }
+  } catch (err) {
+    console.error("[telegram/rbac] Errore invio notifica:", err?.message || "errore sconosciuto");
+  }
+}

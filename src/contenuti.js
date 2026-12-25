@@ -1,4 +1,4 @@
-import { verificaAdmin } from "./auth.js";
+import { requirePermission } from "./auth.js";
 
 export const LIVELLI_NOTIZIA_AMMESSI = new Set(["breaking", "warning", "normale"]);
 
@@ -28,8 +28,8 @@ export const LUOGHI_INIZIALI = [
     id: 1,
     titolo: "Spiaggia Michelino",
     categoria: "Spiagge",
-    latitudine: 38.6746,
-    longitudine: 15.9268,
+    latitudine: 38.68482,
+    longitudine: 15.91985,
     descrizione: "Caletta sabbiosa incastonata sotto il costone roccioso di Parghelia, raggiungibile tramite scalinata e sentiero.",
     info_utili: "Accesso a piedi con scalinata; verificare condizioni del mare e segnaletica locale.",
     foto_url: "/segnalazioni.webp",
@@ -39,8 +39,8 @@ export const LUOGHI_INIZIALI = [
     id: 2,
     titolo: "Corso Vittorio Emanuele III e Centro Storico",
     categoria: "Luoghi storici",
-    latitudine: 38.6786,
-    longitudine: 15.9219,
+    latitudine: 38.682,
+    longitudine: 15.9236,
     descrizione: "Asse principale nato con la ricostruzione post-1905 e il piano del 1926, con pavimentazioni in granito e affacci sul borgo.",
     info_utili: "Passeggiata centrale; area soggetta a tutele storico-paesaggistiche e ordinanze viarie.",
     foto_url: "/scopri.webp",
@@ -50,8 +50,8 @@ export const LUOGHI_INIZIALI = [
     id: 3,
     titolo: "Piazza Europa e Municipio",
     categoria: "Servizi",
-    latitudine: 38.6793,
-    longitudine: 15.9225,
+    latitudine: 38.682,
+    longitudine: 15.9241,
     descrizione: "Spazio civico centrale di Parghelia dove ha sede il Comune.",
     info_utili: "Piazza Europa 1, 89861 Parghelia (VV). Riferimento istituzionale e incontri pubblici.",
     foto_url: "/sfondo.png",
@@ -61,8 +61,8 @@ export const LUOGHI_INIZIALI = [
     id: 4,
     titolo: "Accesso al Mare Scittareu / Portosalvo",
     categoria: "Accessi al mare",
-    latitudine: 38.6774,
-    longitudine: 15.9196,
+    latitudine: 38.682469,
+    longitudine: 15.926181,
     descrizione: "Antico percorso murato che collega l'area del Santuario di Portosalvo verso il tratto costiero.",
     info_utili: "Percorso storico pedonale/murato; verificare accessibilità e varchi sul posto.",
     foto_url: "/segnalazioni.webp",
@@ -70,13 +70,24 @@ export const LUOGHI_INIZIALI = [
   },
   {
     id: 5,
-    titolo: "Area Sosta Centro / Via stazione",
-    categoria: "Parcheggi",
-    latitudine: 38.6789,
-    longitudine: 15.9204,
-    descrizione: "Punto di riferimento per la sosta veicolare in prossimità del centro urbano.",
-    info_utili: "Verificare segnaletica oraria, eventuali strisce blu e ordinanze stagionali.",
+    titolo: "Stazione ferroviaria",
+    categoria: "Servizi",
+    latitudine: 38.68332,
+    longitudine: 15.92503,
+    descrizione: "Punto di riferimento per i collegamenti ferroviari e la sosta in prossimità del centro urbano.",
+    info_utili: "Verificare segnaletica oraria e ordinanze stagionali.",
     foto_url: "/sfondo.png",
+    visibile: 1
+  },
+  {
+    id: 8,
+    titolo: "Farmacia Taccone Vincenzo",
+    categoria: "Servizi",
+    latitudine: 38.681894,
+    longitudine: 15.922961,
+    descrizione: "Farmacia su Corso Vittorio Emanuele III, 8–10 nel centro di Parghelia.",
+    info_utili: "Corso Vittorio Emanuele III, 8–10, 89861 Parghelia (VV).",
+    foto_url: "/scopri.webp",
     visibile: 1
   }
 ];
@@ -133,15 +144,16 @@ export async function handleContenutiGet(env) {
       commenti: commenti.results || []
     });
   } catch (err) {
-    return Response.json({ ok: false, errore: "Errore lettura database: " + err.message }, { status: 500 });
+    console.error("[contenuti] Errore lettura database:", err?.message || "errore sconosciuto");
+    return Response.json({ ok: false, errore: "Errore interno durante il caricamento dei contenuti." }, { status: 500 });
   }
 }
 
 export async function handleFotoGet(request, url, env) {
   try {
-    const sessione = await verificaAdmin(request, env);
-    if (!sessione) {
-      return new Response("Non autorizzato", { status: 401 });
+    const auth = await requirePermission(request, env, "segnalazioni.read");
+    if (!auth.ok) {
+      return auth.response;
     }
 
     if (!env.FOTO_BUCKET) {
@@ -163,6 +175,7 @@ export async function handleFotoGet(request, url, env) {
     headers.set("Cache-Control", "no-store, private");
     return new Response(obj.body, { headers });
   } catch (err) {
-    return new Response("Errore recupero foto: " + err.message, { status: 500 });
+    console.error("[foto] Errore recupero foto:", err?.message || "errore sconosciuto");
+    return new Response("Errore interno durante il recupero della foto.", { status: 500 });
   }
 }

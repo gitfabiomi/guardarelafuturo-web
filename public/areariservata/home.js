@@ -48,6 +48,25 @@
     const luoghi = d.luoghi || [];
     const vis = luoghi.filter((x) => Number(x.visibile) !== 0).length;
     el("sub-luo").textContent = `${vis} visibili su ${luoghi.length}`;
+
+    const isSuper = Boolean(d.isSuperAdmin);
+    const perms = new Set(Array.isArray(d.permissions) ? d.permissions : []);
+    const ha = (p) => isSuper || perms.has(p);
+    const deveCambiarePass = Boolean(d.mustChangePassword) && d.provider !== "github";
+
+    const notifCard = el("notif-titolo")?.closest("section.card");
+    const tilesNav = document.querySelector("nav.tiles");
+    if (notifCard) notifCard.classList.toggle("hidden", deveCambiarePass);
+    if (tilesNav) tilesNav.classList.toggle("hidden", deveCambiarePass);
+
+    el("tile-admins")?.classList.toggle("hidden", !isSuper);
+    document.querySelector('a.tile[href="/areariservata/segnalazioni.html"]')?.classList.toggle("hidden", !ha("segnalazioni.read"));
+    document.querySelector('a.tile[href="/areariservata/notizie.html"]')?.classList.toggle("hidden", !ha("kb.manage"));
+    document.querySelector('a.tile[href="/areariservata/luoghi.html"]')?.classList.toggle("hidden", !ha("kb.manage"));
+    document.querySelector('a.tile[href="/areariservata/documentazione.html"]')?.classList.toggle("hidden", !ha("kb.manage"));
+    el("tile-db")?.classList.toggle("hidden", !(ha("albo.read") || ha("pec.read")));
+    el("change-pass-card")?.classList.toggle("hidden", d.provider === "github");
+    el("cp-obbligatorio-avviso")?.classList.toggle("hidden", !deveCambiarePass);
   }
 
   async function login(e) {
@@ -83,7 +102,40 @@
     }
   }
 
+  async function cambiaPassword(e) {
+    e.preventDefault();
+    const btn = el("btn-change-pass");
+    btn.disabled = true;
+    try {
+      const res = await fetch("/api/admin/change-password", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          current_password: el("cp-current").value,
+          new_password: el("cp-new").value,
+          totp: el("cp-totp").value.trim()
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        Area.toast(data.errore || "Impossibile aggiornare la password.", true);
+        return;
+      }
+      el("cp-current").value = "";
+      el("cp-new").value = "";
+      el("cp-totp").value = "";
+      Area.toast("Password aggiornata con successo!");
+      await Area.ricarica();
+    } catch {
+      Area.toast("Connessione assente. Riprova.", true);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
   el("local-login-form").addEventListener("submit", login);
+  el("change-pass-form")?.addEventListener("submit", cambiaPassword);
   el("btn-aggiorna").addEventListener("click", () => Area.ricarica());
 
   // Aggiornamento automatico ogni minuto e quando si torna sull'app

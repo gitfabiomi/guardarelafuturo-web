@@ -1641,3 +1641,279 @@ body.admin-portal {
     display: none;
   }
 }
+
+/* =========================================================================
+   Tema stagionale Feste (20 dic – 7 gen) — solo portale pubblico
+   ========================================================================= */
+body.public-portal header.xmas-header {
+  position: relative;
+}
+
+.xmas-lights {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -5px;
+  height: 10px;
+  display: flex;
+  justify-content: space-around;
+  align-items: flex-start;
+  pointer-events: none;
+  z-index: 5;
+  padding: 0 8px;
+}
+
+.xmas-bulb {
+  width: 6px;
+  height: 8px;
+  border-radius: 50% 50% 60% 60%;
+  opacity: 0.92;
+  animation: xmas-twinkle 2.8s ease-in-out infinite;
+}
+
+.xmas-bulb.gold {
+  background: #fbbf24;
+  box-shadow: 0 0 6px rgba(251, 191, 36, 0.85);
+}
+
+.xmas-bulb.red {
+  background: #ef4444;
+  box-shadow: 0 0 6px rgba(239, 68, 68, 0.8);
+  animation-delay: 0.7s;
+}
+
+.xmas-bulb.green {
+  background: #22c55e;
+  box-shadow: 0 0 6px rgba(34, 197, 94, 0.8);
+  animation-delay: 1.4s;
+}
+
+.xmas-bulb.white {
+  background: #f8fafc;
+  box-shadow: 0 0 6px rgba(248, 250, 252, 0.85);
+  animation-delay: 2.1s;
+}
+
+@keyframes xmas-twinkle {
+  0%, 100% { opacity: 0.95; transform: scale(1); }
+  50% { opacity: 0.5; transform: scale(0.88); }
+}
+
+.xmas-banner {
+  background: linear-gradient(90deg, #172554 0%, #7f1d1d 50%, #172554 100%);
+  color: #fef3c7;
+  border-bottom: 1px solid rgba(251, 191, 36, 0.45);
+  font-size: 0.83rem;
+  font-weight: 500;
+  line-height: 1.3;
+  padding: 6px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  position: relative;
+  text-align: center;
+}
+
+.xmas-banner-text {
+  letter-spacing: 0.01em;
+}
+
+.xmas-close {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(254, 243, 199, 0.35);
+  color: #fef3c7;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font-size: 0.72rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  transition: background 0.15s ease;
+}
+
+.xmas-close:hover {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.xmas-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 25;
+}
+
+.xmas-sleigh {
+  position: fixed;
+  top: 118px;
+  left: -260px;
+  width: 220px;
+  height: 62px;
+  opacity: 0.92;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 6px rgba(15, 23, 42, 0.35));
+  animation: xmas-fly 26s linear infinite;
+}
+
+.xmas-rider {
+  position: fixed;
+  right: -180px;
+  width: 112px;
+  height: 70px;
+  opacity: 0;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 5px rgba(15, 23, 42, 0.3));
+  animation: xmas-fly-rtl 34s linear infinite;
+}
+
+.xmas-rider-a {
+  top: 29vh;
+  animation-delay: 5s;
+}
+
+.xmas-rider-b {
+  top: 52vh;
+  width: 88px;
+  height: 55px;
+  animation-duration: 42s;
+  animation-delay: 19s;
+}
+
+@keyframes xmas-fly-rtl {
+  0% {
+    transform: translateX(40px) translateY(0) scaleX(-1);
+    opacity: 0;
+  }
+  3% {
+    opacity: 0.88;
+  }
+  12% {
+    transform: translateX(calc(-30vw)) translateY(-16px) scaleX(-1);
+  }
+  24% {
+    transform: translateX(calc(-65vw)) translateY(10px) scaleX(-1);
+  }
+  36% {
+    transform: translateX(calc(-105vw - 180px)) translateY(-10px) scaleX(-1);
+    opacity: 0.88;
+  }
+  39%, 100% {
+    transform: translateX(calc(-105vw - 180px)) translateY(-10px) scaleX(-1);
+    opacity: 0;
+  }
+}
+
+@keyframes xmas-fly {
+  0% {
+    transform: translateX(-40px) translateY(0);
+    opacity: 0;
+  }
+  4% {
+    opacity: 0.9;
+  }
+  25% {
+    transform: translateX(calc(25vw + 60px)) translateY(-8px);
+  }
+  50% {
+    transform: translateX(calc(50vw + 120px)) translateY(5px);
+  }
+  75% {
+    transform: translateX(calc(75vw + 180px)) translateY(-6px);
+  }
+  95% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateX(calc(100vw + 300px)) translateY(2px);
+    opacity: 0;
+  }
+}
+
+.xmas-flake {
+  position: absolute;
+  top: -16px;
+  color: #ffffff;
+  opacity: 0.55;
+  text-shadow: 0 0 4px rgba(148, 163, 184, 0.5);
+  user-select: none;
+  animation: xmas-snow linear infinite;
+}
+
+@keyframes xmas-snow {
+  0% {
+    transform: translate3d(0, -10px, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(18px, 50vh, 0) rotate(180deg);
+  }
+  100% {
+    transform: translate3d(-12px, 105vh, 0) rotate(360deg);
+  }
+}
+
+.xmas-sparkle {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fef08a 0%, #f59e0b 65%, transparent 100%);
+  box-shadow: 0 0 10px rgba(251, 191, 36, 0.9);
+  opacity: 0;
+  animation: xmas-pop 3.6s ease-in-out infinite;
+}
+
+@keyframes xmas-pop {
+  0%, 100% { transform: scale(0.2); opacity: 0; }
+  30% { transform: scale(1.6); opacity: 0.85; }
+  65% { transform: scale(0.9); opacity: 0.35; }
+}
+
+@media (max-width: 640px) {
+  .xmas-banner {
+    font-size: 0.75rem;
+    padding: 6px 34px 6px 10px;
+  }
+
+  .xmas-sleigh {
+    top: 108px;
+    width: 155px;
+    height: 44px;
+    animation-duration: 24s;
+  }
+
+  .xmas-rider-a {
+    width: 86px;
+    height: 54px;
+    top: 32vh;
+  }
+
+  .xmas-rider-b {
+    display: none;
+  }
+
+  .xmas-flake:nth-child(n+9) {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xmas-bulb {
+    animation: none;
+  }
+
+  .xmas-sleigh,
+  .xmas-rider,
+  .xmas-flake,
+  .xmas-sparkle {
+    display: none;
+  }
+}

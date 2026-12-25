@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#1b2f5c" />
+  <title>Amministratori – Area riservata</title>
+  <link rel="stylesheet" href="/style.css" />
+  <link rel="stylesheet" href="/areariservata/area.css" />
+</head>
+<body class="area">
+  <header class="area-bar" id="area-bar"></header>
+  <main class="area-main">
+    <h1 class="sr-only">Gestione Amministratori e Privilegi</h1>
+
+    <section class="card" id="superadmin-banner">
+      <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;">
+        <div>
+          <strong>Gestione Amministratori &amp; Privilegi</strong>
+          <div class="meta-line" id="superadmin-info">Verifica privilegi in corso...</div>
+        </div>
+        <span class="tag tag-vis" id="superadmin-badge">Super Admin (GitHub) · Non revocabile</span>
+      </div>
+    </section>
+
+    <div id="rbac-denied" class="card hidden">
+      <h2>Accesso negato</h2>
+      <p class="meta-line">Solo il Super Admin può gestire gli account amministratori e i privilegi.</p>
+    </div>
+
+    <div id="rbac-content" class="cols hidden">
+      <section class="card sticky" aria-labelledby="adm-form-titolo">
+        <div class="form-titolo"><h2 id="adm-form-titolo">Aggiungi amministratore</h2></div>
+        <input type="text" id="adm-username" placeholder="Username (es. mario.rossi)" maxlength="32" autocomplete="off" />
+        <input type="text" id="adm-display" placeholder="Nome visualizzato (es. Mario Rossi)" maxlength="80" autocomplete="off" />
+        <input type="email" id="adm-email" placeholder="Email (opzionale, per reset password)" maxlength="120" autocomplete="off" />
+        <label class="meta-line" for="adm-preset" style="display:block; margin:8px 0 4px;">Preset rapidi:</label>
+        <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px;">
+          <button type="button" class="btn btn-sec btn-sm" data-preset="solo_segnalazioni">Solo Segnalazioni</button>
+          <button type="button" class="btn btn-sec btn-sm" data-preset="operatore_archivio">Operatore Archivio</button>
+          <button type="button" class="btn btn-sec btn-sm" data-preset="admin_completo">Admin Completo</button>
+        </div>
+        <div id="adm-perm-matrix" style="display:grid; gap:6px; margin-bottom:12px;"></div>
+        <div class="actions">
+          <button type="button" id="btn-crea-admin" class="btn btn-sm">Crea amministratore</button>
+          <button type="button" id="btn-reset-form-admin" class="btn btn-sec btn-sm">Pulisci</button>
+        </div>
+      </section>
+
+      <section>
+        <div class="card">
+          <h2 style="margin:0 0 8px;">Account amministratori <span id="adm-conta" class="meta-line"></span></h2>
+          <div id="lista-admin-users"></div>
+        </div>
+
+        <div class="card">
+          <h2 style="margin:0 0 8px;">Log modifiche (Audit)</h2>
+          <div id="lista-admin-audit"></div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- MODALE CREAZIONE / RESET CREDENZIALI (MOSTRATA UNA SOLA VOLTA) -->
+  <div id="cred-modal" class="pwa-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="cred-modal-title">
+    <div class="pwa-modal-card" style="max-width:520px;">
+      <div class="pwa-modal-head">
+        <h3 id="cred-modal-title" style="margin:0;">Credenziali temporanee (mostrate una sola volta)</h3>
+        <button type="button" id="cred-modal-close" class="pwa-modal-close" aria-label="Chiudi">✕</button>
+      </div>
+      <div id="cred-modal-body" style="margin:12px 0; font-size:0.9rem;"></div>
+      <p class="meta-line" style="margin-bottom:10px;">
+        Salva subito questi dati: dopo la chiusura non saranno più recuperabili. Il segreto TOTP non viene mai inviato a servizi esterni per generare immagini QR.
+      </p>
+      <button type="button" id="cred-modal-ok" class="btn btn-sm">Ho salvato i dati, chiudi</button>
+    </div>
+  </div>
+
+  <!-- MODALE MODIFICA PERMESSI -->
+  <div id="perm-modal" class="pwa-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="perm-modal-title">
+    <div class="pwa-modal-card" style="max-width:460px;">
+      <div class="pwa-modal-head">
+        <h3 id="perm-modal-title" style="margin:0;">Modifica permessi</h3>
+        <button type="button" id="perm-modal-close" class="pwa-modal-close" aria-label="Chiudi">✕</button>
+      </div>
+      <input type="hidden" id="perm-user-id" value="" />
+      <label class="meta-line" for="perm-email" style="display:block; margin-top:10px;">Email (per reset password):</label>
+      <input type="email" id="perm-email" placeholder="es. mario@esempio.it" maxlength="120" style="margin-bottom:6px;" />
+      <div id="perm-modal-matrix" style="display:grid; gap:6px; margin:12px 0;"></div>
+      <div class="actions">
+        <button type="button" id="btn-salva-perm" class="btn btn-sm">Salva modifiche</button>
+        <button type="button" id="perm-modal-cancel" class="btn btn-sec btn-sm">Annulla</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODALE CONFERMA ELIMINAZIONE DEFINITIVA -->
+  <div id="delete-modal" class="pwa-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="delete-modal-title">
+    <div class="pwa-modal-card" style="max-width:440px;">
+      <div class="pwa-modal-head">
+        <h3 id="delete-modal-title" style="margin:0;">Elimina amministratore</h3>
+        <button type="button" id="delete-modal-close" class="pwa-modal-close" aria-label="Chiudi">✕</button>
+      </div>
+      <input type="hidden" id="delete-user-id" value="" />
+      <input type="hidden" id="delete-expected-username" value="" />
+      <p style="font-size:0.9rem; margin:10px 0;">
+        L'operazione è definitiva e rimuove permessi e token di reset associati. Per confermare digita esattamente <code id="delete-username-label"></code>:
+      </p>
+      <input type="text" id="delete-confirm-input" placeholder="Digita username per confermare" autocomplete="off" />
+      <div class="actions" style="margin-top:8px;">
+        <button type="button" id="btn-conferma-delete" class="btn btn-no btn-sm">Elimina definitivamente</button>
+        <button type="button" id="delete-modal-cancel" class="btn btn-sec btn-sm">Annulla</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/areariservata/area.js"></script>
+  <script src="/areariservata/amministratori.js"></script>
+</body>
+</html>

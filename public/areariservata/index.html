@@ -24,6 +24,7 @@
         <button type="submit" class="btn" id="btn-login">Accedi</button>
       </form>
       <div id="login-errore" class="ai-note ai-note-bloccato hidden"></div>
+      <p style="margin:10px 0 6px; font-size:0.88rem;"><a href="/areariservata/reset-password.html">Password dimenticata?</a></p>
       <div class="gdpr-note"><strong>Super amministratore:</strong> accesso disponibile anche tramite account GitHub autorizzato.</div>
       <a href="/api/auth" class="btn btn-sec btn-inline">Accedi con GitHub</a>
     </section>
@@ -62,12 +63,31 @@
           <span class="tile-name">Documentazione</span>
           <span class="tile-sub">Archivio documenti</span>
         </a>
-        <a class="tile" href="/areariservata/database.html">
+        <a class="tile" id="tile-db" href="/areariservata/database.html">
           <span class="tile-ico">🗄️</span>
           <span class="tile-name">Database</span>
           <span class="tile-sub">Archivio Google Drive</span>
         </a>
+        <a class="tile hidden" id="tile-admins" href="/areariservata/amministratori.html">
+          <span class="tile-ico">🛡️</span>
+          <span class="tile-name">Amministratori</span>
+          <span class="tile-sub">Account, privilegi e audit</span>
+        </a>
       </nav>
+
+      <section class="card hidden" id="change-pass-card" style="grid-column: 1 / -1;" aria-labelledby="cp-titolo">
+        <h2 id="cp-titolo">Cambia la mia password</h2>
+        <div id="cp-obbligatorio-avviso" class="ai-note ai-note-bloccato hidden" style="margin-bottom:8px;">
+          <strong>Cambio password obbligatorio:</strong> imposta una nuova password personale prima di accedere alle altre sezioni.
+        </div>
+        <p class="meta-line">Disponibile per gli account locali (minimo 10 caratteri). Richiede password attuale e codice Google Authenticator.</p>
+        <form id="change-pass-form" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:8px; align-items:end;">
+          <input type="password" id="cp-current" placeholder="Password attuale" autocomplete="current-password" required style="margin:0;" />
+          <input type="password" id="cp-new" placeholder="Nuova password (min 10 car.)" minlength="10" autocomplete="new-password" required style="margin:0;" />
+          <input type="text" id="cp-totp" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="Codice TOTP (6 cifre)" autocomplete="one-time-code" required style="margin:0;" />
+          <button type="submit" class="btn btn-sm" id="btn-change-pass" style="margin:0;">Aggiorna password</button>
+        </form>
+      </section>
     </div>
   </main>
   <script src="/areariservata/area.js"></script>

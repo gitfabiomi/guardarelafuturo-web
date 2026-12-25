@@ -3,8 +3,71 @@ import {
   leggiJsonEntroLimite,
   verificaStessaOrigine
 } from "./http-utils.js";
+import { inviaNotificaAuditRbac } from "./telegram.js";
 
 const PBKDF2_MAX_ITERAZIONI = 600000;
+const PBKDF2_DEFAULT_ITERAZIONI = 100000;
+
+export const PERMESSI_CATALOGO = [
+  "dashboard.view",
+  "segnalazioni.read",
+  "segnalazioni.write",
+  "albo.read",
+  "albo.sync",
+  "pec.read",
+  "kb.manage",
+  "admins.manage"
+];
+
+export const PERMESSI_ASSEGNABILI = PERMESSI_CATALOGO.filter((p) => p !== "admins.manage");
+
+export const PRESET_PERMESSI = {
+  solo_segnalazioni: ["dashboard.view", "segnalazioni.read", "segnalazioni.write"],
+  operatore_archivio: ["dashboard.view", "albo.read", "pec.read", "kb.manage"],
+  admin_completo: ["dashboard.view", "segnalazioni.read", "segnalazioni.write", "albo.read", "albo.sync", "pec.read", "kb.manage"]
+};
+
+const BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+
+export function generaTotpSecretBase32(byteLen = 20) {
+  const bytes = new Uint8Array(byteLen);
+  crypto.getRandomValues(bytes);
+  let bits = "";
+  for (const b of bytes) bits += b.toString(2).padStart(8, "0");
+  let out = "";
+  for (let i = 0; i + 5 <= bits.length; i += 5) {
+    out += BASE32_ALPHABET[parseInt(bits.slice(i, i + 5), 2)];
+  }
+  return out;
+}
+
+export function costruisciOtpauthUri(username, secretBase32, issuer = "Guardare al Futuro Parghelia") {
+  const label = encodeURIComponent(`${issuer}:${username}`);
+  const iss = encodeURIComponent(issuer);
+  return `otpauth://totp/${label}?secret=${encodeURIComponent(secretBase32)}&issuer=${iss}&algorithm=SHA1&digits=6&period=30`;
+}
+
+export function generaPasswordTemporanea(len = 16) {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%&*";
+  const bytes = new Uint8Array(len);
+  crypto.getRandomValues(bytes);
+  let out = "";
+  for (let i = 0; i < len; i++) out += chars[bytes[i] % chars.length];
+  return out;
+}
+
+export async function generaPasswordHash(password, iterations = PBKDF2_DEFAULT_ITERAZIONI) {
+  const salt = new Uint8Array(16);
+  crypto.getRandomValues(salt);
+  const enc = new TextEncoder();
+  const baseKey = await crypto.subtle.importKey("raw", enc.encode(String(password)), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt, iterations, hash: "SHA-256" },
+    baseKey,
+    256
+  );
+  return `pbkdf2$${iterations}$${bytesToHex(salt)}$${bytesToHex(new Uint8Array(bits))}`;
+}
 
 export function validaSegretoSessione(env) {
   const segreto = String(env.SESSION_SECRET || "");
@@ -58,10 +121,7 @@ export async function verificaPasswordLocale(passwordArchiviata, passwordRicevut
   const archiviata = String(passwordArchiviata || "");
   const ricevuta = String(passwordRicevuta || "");
   if (!archiviata || !ricevuta) return false;
-
-  if (!archiviata.startsWith("pbkdf2$")) {
-    return confrontaUguale(archiviata, ricevuta);
-  }
+  if (!archiviata.startsWith("pbkdf2$")) return false;
 
   const parti = archiviata.split("$");
   if (parti.length !== 4) return false;
@@ -113,11 +173,12 @@ function isDevLocaleSenzaTotp(request, env) {
   }
 }
 
-export async function creaCookieSessione(username, ruolo, env, isHttps = true) {
+export async function creaCookieSessione(username, ruolo, env, isHttps = true, sessionVersion = 1) {
   const segreto = validaSegretoSessione(env);
   const scadenza = Date.now() + 7 * 24 * 60 * 60 * 1000;
   const ruoloPulito = ruolo === "superadmin" ? "superadmin" : "admin";
-  const payload = `${username}|${ruoloPulito}|${scadenza}`;
+  const sv = Number.isInteger(Number(sessionVersion)) && Number(sessionVersion) >= 1 ? Number(sessionVersion) : 1;
+  const payload = `${username}|${ruoloPulito}|${scadenza}|${sv}`;
   const sig = await firma(payload, segreto);
   const token = btoa(`${payload}|${sig}`);
   const secureFlag = isHttps ? " Secure;" : "";
@@ -164,33 +225,9 @@ export async function verificaCookieOauthState(request, stateRicevuto, env) {
   }
 }
 
-export function caricaUtentiLocali(env) {
-  const utenti = [];
-  const chiaviSecret = ["ADMIN_DANIELE", "ADMIN_PASQUALE", "ADMIN_FABIO", "ADMIN_TMP"];
-
-  for (const chiave of chiaviSecret) {
-    try {
-      const raw = env[chiave];
-      if (raw === undefined || raw === null || raw === "") continue;
-
-      const u = typeof raw === "string" ? JSON.parse(raw) : raw;
-      if (!u || typeof u.username !== "string" || typeof u.password !== "string") continue;
-
-      const username = u.username.trim();
-      const password = u.password;
-      const totp_secret = typeof u.totp_secret === "string"
-        ? u.totp_secret.replace(/\s+/g, "").toUpperCase()
-        : "";
-
-      if (username.length > 0 && password.length > 0 && password.length <= 256) {
-        utenti.push({ username, password, totp_secret });
-      }
-    } catch {
-      // Ignora eventuali secret non validi
-    }
-  }
-
-  return utenti;
+export function caricaUtentiLocali() {
+  // Account statici legacy rimossi: la sorgente di verità è D1 (admin_users).
+  return [];
 }
 
 function base32ToBytes(base32) {
@@ -300,36 +337,101 @@ export async function verificaAdmin(request, env) {
   try {
     const segreto = validaSegretoSessione(env);
     const decoded = atob(match[1]);
-    const [username, ruolo, scadenza, sig] = decoded.split("|");
-    if (!username || !ruolo || !scadenza || !sig) return null;
+    const parti = decoded.split("|");
+    if (parti.length !== 5) return null;
+    const [username, ruolo, scadenza, svStr, sig] = parti;
+    const cookieSessionVersion = Number(svStr);
+    if (!username || !ruolo || !scadenza || !Number.isInteger(cookieSessionVersion) || cookieSessionVersion < 1 || !sig) {
+      return null;
+    }
     if (Date.now() > Number(scadenza)) return null;
 
-    const expectedSig = await firma(`${username}|${ruolo}|${scadenza}`, segreto);
+    const expectedSig = await firma(`${username}|${ruolo}|${scadenza}|${cookieSessionVersion}`, segreto);
     if (!confrontaUguale(sig, expectedSig)) return null;
 
     if (ruolo === "superadmin") {
-      const allowed = (env.ADMIN_USERS || "")
-        .split(",")
-        .map(u => u.trim().toLowerCase())
-        .filter(Boolean);
-      if (!allowed.includes(username.toLowerCase())) return null;
-      return { username, ruolo: "superadmin" };
+      return {
+        username,
+        displayName: username,
+        ruolo: "superadmin",
+        role: "super_admin",
+        isSuperAdmin: true,
+        provider: "github",
+        permissions: [...PERMESSI_CATALOGO]
+      };
     }
 
     if (ruolo === "admin") {
-      const locali = caricaUtentiLocali(env);
-      const trovato = locali.find(u => u.username.toLowerCase() === username.toLowerCase());
-      if (!trovato) return null;
-      if (!isDevLocaleSenzaTotp(request, env) && (!trovato.totp_secret || trovato.totp_secret.length < 16)) {
+      if (!env.DB) return null;
+      const userRow = await env.DB.prepare(
+        "SELECT id, username, display_name, role, totp_secret, totp_enabled, is_active, must_change_password, IFNULL(session_version, 1) AS session_version FROM admin_users WHERE LOWER(username) = LOWER(?) LIMIT 1"
+      )
+        .bind(username)
+        .first();
+      if (!userRow || Number(userRow.is_active) !== 1) return null;
+      if (Number(userRow.session_version || 1) !== cookieSessionVersion) return null;
+      if (!userRow.totp_secret || String(userRow.totp_secret).length < 16 || Number(userRow.totp_enabled) !== 1) {
         return null;
       }
-      return { username: trovato.username, ruolo: "admin" };
+
+      const isSuper = userRow.role === "super_admin";
+      let permissions = [];
+      if (isSuper) {
+        permissions = [...PERMESSI_CATALOGO];
+      } else {
+        const permRes = await env.DB.prepare(
+          "SELECT perm_key FROM admin_permissions WHERE user_id = ?"
+        )
+          .bind(userRow.id)
+          .all();
+        permissions = (permRes?.results || [])
+          .map((r) => String(r.perm_key || ""))
+          .filter((p) => PERMESSI_ASSEGNABILI.includes(p));
+      }
+
+      return {
+        id: Number(userRow.id),
+        username: userRow.username,
+        displayName: userRow.display_name || userRow.username,
+        ruolo: isSuper ? "superadmin" : "admin",
+        role: isSuper ? "super_admin" : "admin",
+        isSuperAdmin: isSuper,
+        provider: "local",
+        mustChangePassword: Number(userRow.must_change_password) === 1,
+        permissions
+      };
     }
 
     return null;
   } catch {
     return null;
   }
+}
+
+export async function requirePermission(request, env, permKey) {
+  const sessione = await verificaAdmin(request, env);
+  if (!sessione) {
+    return {
+      ok: false,
+      response: Response.json({ ok: false, errore: "Non autorizzato" }, { status: 401 })
+    };
+  }
+  if (sessione.isSuperAdmin && sessione.role === "super_admin") {
+    return { ok: true, sessione };
+  }
+  if (permKey === "admins.manage") {
+    return {
+      ok: false,
+      response: Response.json({ ok: false, errore: "Accesso riservato al Super Admin." }, { status: 403 })
+    };
+  }
+  if (!Array.isArray(sessione.permissions) || !sessione.permissions.includes(permKey)) {
+    return {
+      ok: false,
+      response: Response.json({ ok: false, errore: `Permesso mancante: ${permKey}` }, { status: 403 })
+    };
+  }
+  return { ok: true, sessione };
 }
 
 export async function handleAuthGet(request, env) {
@@ -403,16 +505,7 @@ export async function handleAuthGet(request, env) {
     return new Response("Accesso negato.", { status: 403 });
   }
 
-  const allowed = (env.ADMIN_USERS || "")
-    .split(",")
-    .map(u => u.trim().toLowerCase())
-    .filter(Boolean);
-
-  if (!allowed.includes(username.toLowerCase())) {
-    return new Response("Accesso negato.", { status: 403 });
-  }
-
-  const sessionCookie = await creaCookieSessione(username, "superadmin", env, isHttps);
+  const sessionCookie = await creaCookieSessione(username, "superadmin", env, isHttps, 1);
   const secureFlag = isHttps ? " Secure;" : "";
   const clearStateCookie = `oauth_state=; Path=/api/auth; HttpOnly;${secureFlag} SameSite=Lax; Max-Age=0`;
   const headers = new Headers({ Location: `${url.origin}/areariservata/` });
@@ -450,42 +543,74 @@ export async function handleLoginPost(request, env) {
       return Response.json({ ok: false, errore: "Inserisci nome utente e password." }, { status: 400 });
     }
 
-    const locali = caricaUtentiLocali(env);
-    const utente = locali.find(u => confrontaUguale(u.username.toLowerCase(), username.toLowerCase()));
+    if (!env.DB) {
+      return Response.json({ ok: false, errore: "Database non configurato." }, { status: 503 });
+    }
 
-    const passwordValida = utente ? await verificaPasswordLocale(utente.password, password) : false;
+    const utente = await env.DB.prepare(
+      "SELECT id, username, display_name, role, password_hash, totp_secret, totp_enabled, is_active, must_change_password, IFNULL(session_version, 1) AS session_version FROM admin_users WHERE LOWER(username) = LOWER(?) LIMIT 1"
+    )
+      .bind(username)
+      .first();
+
+    const passwordValida = utente ? await verificaPasswordLocale(utente.password_hash, password) : false;
     if (!utente || !passwordValida) {
       return Response.json({ ok: false, errore: "Credenziali non valide." }, { status: 401 });
     }
 
-    if (!isDevLocaleSenzaTotp(request, env)) {
-      if (!utente.totp_secret || utente.totp_secret.length < 16) {
-        return Response.json(
-          { ok: false, errore: "Account non abilitato: configurazione TOTP mancante o non valida." },
-          { status: 403 }
-        );
-      }
-
-      if (!totp) {
-        return Response.json({ ok: false, errore: "Inserisci il codice a 6 cifre di Google Authenticator." }, { status: 401 });
-      }
-
-      const valido = await verificaTotp(utente.totp_secret, totp);
-      if (!valido) {
-        return Response.json({ ok: false, errore: "Codice Authenticator non valido o scaduto." }, { status: 401 });
-      }
+    if (Number(utente.is_active) !== 1) {
+      return Response.json({ ok: false, errore: "Account sospeso. Contatta il Super Admin." }, { status: 403 });
     }
 
-    const cookie = await creaCookieSessione(utente.username, "admin", env, isRichiestaHttps(request));
-    return new Response(JSON.stringify({ ok: true, admin: utente.username, ruolo: "admin" }), {
-      status: 200,
-      headers: {
-        "Content-Type": "application/json",
-        "Set-Cookie": cookie
+    if (!utente.totp_secret || String(utente.totp_secret).length < 16 || Number(utente.totp_enabled) !== 1) {
+      return Response.json(
+        { ok: false, errore: "Account non abilitato: configurazione TOTP mancante o non valida." },
+        { status: 403 }
+      );
+    }
+
+    if (!totp) {
+      return Response.json({ ok: false, errore: "Inserisci il codice a 6 cifre di Google Authenticator." }, { status: 401 });
+    }
+
+    const valido = await verificaTotp(utente.totp_secret, totp);
+    if (!valido) {
+      return Response.json({ ok: false, errore: "Codice Authenticator non valido o scaduto." }, { status: 401 });
+    }
+
+    const adesso = new Date().toISOString();
+    await env.DB.prepare("UPDATE admin_users SET last_login_at = ? WHERE id = ?")
+      .bind(adesso, utente.id)
+      .run();
+
+    const isSuper = utente.role === "super_admin";
+    const cookie = await creaCookieSessione(
+      utente.username,
+      isSuper ? "superadmin" : "admin",
+      env,
+      isRichiestaHttps(request),
+      Number(utente.session_version || 1)
+    );
+    return new Response(
+      JSON.stringify({
+        ok: true,
+        admin: utente.username,
+        displayName: utente.display_name,
+        ruolo: isSuper ? "superadmin" : "admin",
+        role: isSuper ? "super_admin" : "admin",
+        mustChangePassword: Number(utente.must_change_password) === 1
+      }),
+      {
+        status: 200,
+        headers: {
+          "Content-Type": "application/json",
+          "Set-Cookie": cookie
+        }
       }
-    });
+    );
   } catch (err) {
-    return Response.json({ ok: false, errore: "Errore login: " + err.message }, { status: 500 });
+    console.error("[auth] Errore login:", err?.message || "errore sconosciuto");
+    return Response.json({ ok: false, errore: "Errore interno durante l'accesso." }, { status: 500 });
   }
 }
 
@@ -501,4 +626,328 @@ export function handleLogoutPost(request) {
         "Set-Cookie": creaCookieLogoutSessione(isRichiestaHttps(request))
       }
   });
+}
+
+// ==========================================
+// CAMBIO PASSWORD SELF-SERVICE & RESET VIA EMAIL (RESEND)
+// ==========================================
+export function validaEmailAdmin(raw) {
+  const val = String(raw || "").trim().toLowerCase();
+  if (!val) return { ok: true, value: null };
+  if (val.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val)) {
+    return { ok: false, errore: "Indirizzo email non valido." };
+  }
+  return { ok: true, value: val };
+}
+
+async function hashSha256Hex(testo) {
+  const enc = new TextEncoder();
+  const digest = await crypto.subtle.digest("SHA-256", enc.encode(String(testo)));
+  return bytesToHex(new Uint8Array(digest));
+}
+
+function generaTokenResetSicuro() {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  return bytesToHex(bytes);
+}
+
+async function inviaEmailResetResend(env, { to, username, resetLink }) {
+  const apiKey = String(env.RESEND_API_KEY || "").trim();
+  const mailFrom = String(env.MAIL_FROM || "").trim();
+  if (!apiKey || !mailFrom) {
+    console.error("[reset-email] RESEND_API_KEY o MAIL_FROM non configurati.");
+    return false;
+  }
+
+  try {
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        from: mailFrom,
+        to: [to],
+        subject: "Reimposta password – Area riservata Guardare al Futuro",
+        html: `<p>Ciao <strong>${username}</strong>,</p>
+<p>Hai richiesto di reimpostare la password per l'Area riservata di <strong>Guardare al Futuro – Parghelia</strong>.</p>
+<p><a href="${resetLink}">Clicca qui per impostare una nuova password</a> (link monouso valido per 30 minuti).</p>
+<p>Se non hai richiesto il reset, ignora questa email.</p>`
+      })
+    });
+    if (!res.ok) {
+      console.error("[reset-email] Resend HTTP error:", res.status);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.error("[reset-email] Errore invio Resend:", err?.message || "errore sconosciuto");
+    return false;
+  }
+}
+
+export async function handleChangePasswordPost(request, env) {
+  try {
+    if (!verificaStessaOrigine(request)) {
+      return Response.json({ ok: false, errore: "Origine richiesta non autorizzata." }, { status: 403 });
+    }
+
+    const sessione = await verificaAdmin(request, env);
+    if (!sessione) {
+      return Response.json({ ok: false, errore: "Non autorizzato" }, { status: 401 });
+    }
+    if (sessione.provider === "github") {
+      return Response.json(
+        { ok: false, errore: "La password dell'account GitHub va gestita direttamente su GitHub." },
+        { status: 403 }
+      );
+    }
+
+    const parsedJson = await leggiJsonEntroLimite(request, MAX_JSON_BODY_BYTES);
+    if (!parsedJson.ok) {
+      return Response.json({ ok: false, errore: parsedJson.errore }, { status: parsedJson.status });
+    }
+
+    const currentPassword = String(parsedJson.data?.current_password || "");
+    const newPassword = String(parsedJson.data?.new_password || "");
+    const totp = String(parsedJson.data?.totp || "").trim();
+
+    if (!currentPassword || !newPassword) {
+      return Response.json({ ok: false, errore: "Inserisci password attuale e nuova password." }, { status: 400 });
+    }
+    if (newPassword.length < 10 || newPassword.length > 256) {
+      return Response.json({ ok: false, errore: "La nuova password deve avere almeno 10 caratteri." }, { status: 400 });
+    }
+
+    const utente = await env.DB.prepare(
+      "SELECT id, username, role, password_hash, totp_secret, totp_enabled, is_active, IFNULL(session_version, 1) AS session_version FROM admin_users WHERE id = ? LIMIT 1"
+    )
+      .bind(sessione.id)
+      .first();
+    if (!utente || Number(utente.is_active) !== 1) {
+      return Response.json({ ok: false, errore: "Account non attivo." }, { status: 403 });
+    }
+
+    const okPass = await verificaPasswordLocale(utente.password_hash, currentPassword);
+    if (!okPass) {
+      return Response.json({ ok: false, errore: "Password attuale non corretta." }, { status: 401 });
+    }
+
+    if (Number(utente.totp_enabled) === 1) {
+      const okTotp = await verificaTotp(utente.totp_secret, totp);
+      if (!okTotp) {
+        return Response.json({ ok: false, errore: "Codice Authenticator non valido o mancante." }, { status: 401 });
+      }
+    }
+
+    const newHash = await generaPasswordHash(newPassword);
+    const newSessionVersion = Number(utente.session_version || 1) + 1;
+    const adesso = new Date().toISOString();
+    await env.DB.prepare(
+      "UPDATE admin_users SET password_hash = ?, must_change_password = 0, session_version = ? WHERE id = ?"
+    )
+      .bind(newHash, newSessionVersion, utente.id)
+      .run();
+
+    await env.DB.prepare(
+      "INSERT INTO admin_audit_log (actor, action, target_username, details_json, created_at) VALUES (?, 'user.change_password', ?, '{}', ?)"
+    )
+      .bind(utente.username, utente.username, adesso)
+      .run()
+      .catch(() => {});
+
+    await inviaNotificaAuditRbac(env, {
+      actor: utente.username,
+      action: "user.change_password",
+      targetUsername: utente.username
+    }).catch(() => {});
+
+    const refreshedCookie = await creaCookieSessione(
+      utente.username,
+      utente.role === "super_admin" ? "superadmin" : "admin",
+      env,
+      isRichiestaHttps(request),
+      newSessionVersion
+    );
+
+    return new Response(
+      JSON.stringify({ ok: true, messaggio: "Password aggiornata con successo." }),
+      {
+        status: 200,
+        headers: {
+          "Content-Type": "application/json",
+          "Set-Cookie": refreshedCookie
+        }
+      }
+    );
+  } catch (err) {
+    console.error("[auth/change-password] Errore:", err?.message || "errore sconosciuto");
+    return Response.json({ ok: false, errore: "Errore interno durante il cambio password." }, { status: 500 });
+  }
+}
+
+export async function handleForgotPasswordPost(request, env) {
+  const rispostaGenerica = {
+    ok: true,
+    messaggio: "Se l'account esiste ed è attivo con un'email associata, riceverai un link per reimpostare la password."
+  };
+
+  try {
+    if (!verificaStessaOrigine(request)) {
+      return Response.json({ ok: false, errore: "Origine richiesta non autorizzata." }, { status: 403 });
+    }
+
+    const consentito = await verificaRateLimitLogin(request, env);
+    if (!consentito) {
+      return Response.json(
+        { ok: false, errore: "Troppe richieste ravvicinate. Attendi e riprova." },
+        { status: 429 }
+      );
+    }
+
+    const parsedJson = await leggiJsonEntroLimite(request, MAX_JSON_BODY_BYTES);
+    if (!parsedJson.ok) {
+      return Response.json({ ok: false, errore: parsedJson.errore }, { status: parsedJson.status });
+    }
+
+    const emailRaw = String(parsedJson.data?.email || parsedJson.data?.username || "").trim().toLowerCase();
+    if (!emailRaw || !env.DB) {
+      return Response.json(rispostaGenerica);
+    }
+
+    const utente = await env.DB.prepare(
+      "SELECT id, username, email, is_active FROM admin_users WHERE LOWER(email) = ? OR LOWER(username) = ? LIMIT 1"
+    )
+      .bind(emailRaw, emailRaw)
+      .first();
+
+    if (!utente || Number(utente.is_active) !== 1 || !utente.email) {
+      return Response.json(rispostaGenerica);
+    }
+
+    // Limite anti-abuso: max 3 token nell'ultima ora per utente
+    const unaOraFa = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    const recentRow = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM password_reset_tokens WHERE user_id = ? AND created_at >= ?"
+    )
+      .bind(utente.id, unaOraFa)
+      .first();
+    if (Number(recentRow?.n || 0) >= 3) {
+      return Response.json(rispostaGenerica);
+    }
+
+    const rawToken = generaTokenResetSicuro();
+    const tokenHash = await hashSha256Hex(rawToken);
+    const adesso = new Date().toISOString();
+    const scadenza = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+
+    await env.DB.prepare(
+      "INSERT INTO password_reset_tokens (user_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?)"
+    )
+      .bind(utente.id, tokenHash, scadenza, adesso)
+      .run();
+
+    const origin = new URL(request.url).origin;
+    const resetLink = `${origin}/areariservata/reset-password.html?token=${encodeURIComponent(rawToken)}`;
+    await inviaEmailResetResend(env, {
+      to: utente.email,
+      username: utente.username,
+      resetLink
+    });
+
+    return Response.json(rispostaGenerica);
+  } catch (err) {
+    console.error("[auth/forgot-password] Errore:", err?.message || "errore sconosciuto");
+    return Response.json(rispostaGenerica);
+  }
+}
+
+export async function handleResetPasswordPost(request, env) {
+  try {
+    if (!verificaStessaOrigine(request)) {
+      return Response.json({ ok: false, errore: "Origine richiesta non autorizzata." }, { status: 403 });
+    }
+
+    const consentito = await verificaRateLimitLogin(request, env);
+    if (!consentito) {
+      return Response.json(
+        { ok: false, errore: "Troppi tentativi ravvicinati. Attendi un minuto." },
+        { status: 429 }
+      );
+    }
+
+    const parsedJson = await leggiJsonEntroLimite(request, MAX_JSON_BODY_BYTES);
+    if (!parsedJson.ok) {
+      return Response.json({ ok: false, errore: parsedJson.errore }, { status: parsedJson.status });
+    }
+
+    const token = String(parsedJson.data?.token || "").trim();
+    const newPassword = String(parsedJson.data?.new_password || "");
+    const totpCode = String(parsedJson.data?.totp_code || "").trim();
+
+    if (!token || token.length < 32) {
+      return Response.json({ ok: false, errore: "Token di reset mancante o non valido." }, { status: 400 });
+    }
+    if (newPassword.length < 10 || newPassword.length > 256) {
+      return Response.json({ ok: false, errore: "La nuova password deve avere almeno 10 caratteri." }, { status: 400 });
+    }
+
+    const tokenHash = await hashSha256Hex(token);
+    const row = await env.DB.prepare(
+      `SELECT t.id AS token_id, t.user_id, t.expires_at, t.used_at,
+              u.username, u.is_active, u.totp_secret, u.totp_enabled
+       FROM password_reset_tokens t
+       JOIN admin_users u ON u.id = t.user_id
+       WHERE t.token_hash = ?
+       LIMIT 1`
+    )
+      .bind(tokenHash)
+      .first();
+
+    if (!row || row.used_at || Number(row.is_active) !== 1) {
+      return Response.json({ ok: false, errore: "Link non valido o già utilizzato." }, { status: 400 });
+    }
+    if (Date.now() > new Date(row.expires_at).getTime()) {
+      return Response.json({ ok: false, errore: "Il link di reset è scaduto. Richiedine uno nuovo." }, { status: 400 });
+    }
+
+    if (totpCode && Number(row.totp_enabled) === 1) {
+      const okTotp = await verificaTotp(row.totp_secret, totpCode);
+      if (!okTotp) {
+        return Response.json({ ok: false, errore: "Codice Authenticator non valido." }, { status: 401 });
+      }
+    }
+
+    const newHash = await generaPasswordHash(newPassword);
+    const adesso = new Date().toISOString();
+
+    await env.DB.prepare(
+      "UPDATE admin_users SET password_hash = ?, must_change_password = 0, session_version = COALESCE(session_version, 1) + 1 WHERE id = ?"
+    )
+      .bind(newHash, row.user_id)
+      .run();
+    await env.DB.prepare("UPDATE password_reset_tokens SET used_at = ? WHERE id = ?")
+      .bind(adesso, row.token_id)
+      .run();
+
+    await env.DB.prepare(
+      "INSERT INTO admin_audit_log (actor, action, target_username, details_json, created_at) VALUES (?, 'user.reset_password_email', ?, '{}', ?)"
+    )
+      .bind(row.username, row.username, adesso)
+      .run()
+      .catch(() => {});
+
+    await inviaNotificaAuditRbac(env, {
+      actor: row.username,
+      action: "user.reset_password_email",
+      targetUsername: row.username
+    }).catch(() => {});
+
+    return Response.json({ ok: true, messaggio: "Password reimpostata con successo. Ora puoi accedere." });
+  } catch (err) {
+    console.error("[auth/reset-password] Errore:", err?.message || "errore sconosciuto");
+    return Response.json({ ok: false, errore: "Errore interno durante il reset della password." }, { status: 500 });
+  }
 }

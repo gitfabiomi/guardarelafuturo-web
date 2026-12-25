@@ -3,13 +3,24 @@ import {
   leggiJsonEntroLimite,
   verificaStessaOrigine
 } from "./http-utils.js";
-import { verificaAdmin } from "./auth.js";
+import {
+  requirePermission,
+  PERMESSI_CATALOGO,
+  PERMESSI_ASSEGNABILI,
+  PRESET_PERMESSI,
+  generaPasswordHash,
+  generaPasswordTemporanea,
+  generaTotpSecretBase32,
+  costruisciOtpauthUri,
+  validaEmailAdmin
+} from "./auth.js";
 import {
   LUOGHI_INIZIALI,
   sanitizzaFotoUrlLuogo,
   normalizzaLivelloNotizia,
   assicuraColonnaLivelloNotizie
 } from "./contenuti.js";
+import { inviaNotificaAuditRbac } from "./telegram.js";
 
 const STATI_AMMESSI = new Set([
   "in_attesa",
@@ -38,8 +49,8 @@ function validaUrlFonteKb(rawUrl) {
 }
 
 export async function handleAdminKbGet(request, url, env) {
-  const sessione = await verificaAdmin(request, env);
-  if (!sessione) return Response.json({ ok: false, errore: "Non autorizzato" }, { status: 401 });
+  const auth = await requirePermission(request, env, "kb.manage");
+  if (!auth.ok) return auth.response;
 
   const q = String(url.searchParams.get("q") || "").trim().slice(0, 120);
   const categoria = String(url.searchParams.get("categoria") || "").trim().slice(0, 80);
@@ -167,8 +178,13 @@ function estraiDataIsoDrive(name, path, modTime) {
 }
 
 export async function handleAdminDriveGet(request, url, env) {
-  const sessione = await verificaAdmin(request, env);
-  if (!sessione) return Response.json({ ok: false, errore: "Non autorizzato" }, { status: 401 });
+  const macroRichiesta = String(url.searchParams.get("macro") || "tutte").trim().toLowerCase();
+  const permRichiesto = macroRichiesta === "pec" ? "pec.read" : "albo.read";
+  const auth = await requirePermission(request, env, permRichiesto);
+  if (!auth.ok) return auth.response;
+  const haPecRead =
+    auth.sessione.isSuperAdmin ||
+    (Array.isArray(auth.sessione.permissions) && auth.sessione.permissions.includes("pec.read"));
 
   const q = String(url.searchParams.get("q") || "").trim().toLowerCase().slice(0, 120);
   const folder = String(url.searchParams.get("folder") || "").trim().slice(0, 200);
@@ -206,11 +222,13 @@ export async function handleAdminDriveGet(request, url, env) {
     const ufficiSet = new Set();
     let ultimoAggiornamento = null;
 
-    const arricchiti = tutti.map((f) => {
+    const arricchiti = [];
+    for (const f of tutti) {
+      const m = classificaMacroDrive(f.name, f.path, f.folder);
+      if (m === "pec" && !haPecRead) continue;
       if (f.updated_at && (!ultimoAggiornamento || f.updated_at > ultimoAggiornamento)) {
         ultimoAggiornamento = f.updated_at;
       }
-      const m = classificaMacroDrive(f.name, f.path, f.folder);
       const u = estraiUfficioDrive(f.name, f.path);
       const dataRif = estraiDataIsoDrive(f.name, f.path, f.mod_time);
       macroCounts[m] += 1;
@@ -220,8 +238,8 @@ export async function handleAdminDriveGet(request, url, env) {
       } else if (macro === "kb_servizio" && f.folder) {
         foldersSet.add(f.folder);
       }
-      return { ...f, macro: m, ufficio: u, data_rif: dataRif };
-    });
+      arricchiti.push({ ...f, macro: m, ufficio: u, data_rif: dataRif });
+    }
 
     // Propaga l'ufficio rilevato all'interno dello stesso pacchetto PEC:
     // se almeno un file è Area Finanziaria (o un'altra area specifica),
@@ -316,8 +334,10 @@ export async function handleAdminDriveGet(request, url, env) {
 }
 
 export async function handleAdminGet(request, env) {
-  const sessione = await verificaAdmin(request, env);
-  if (!sessione) return Response.json({ ok: false, errore: "Non autorizzato" }, { status: 401 });
+  const auth = await requirePermission(request, env, "dashboard.view");
+  if (!auth.ok) return auth.response;
+  const sessione = auth.sessione;
+  const haSegnalazioni = sessione.isSuperAdmin || sessione.permissions.includes("segnalazioni.read");
 
   await assicuraColonnaLivelloNotizie(env.DB);
 
@@ -325,21 +345,27 @@ export async function handleAdminGet(request, env) {
     "SELECT id, categoria, titolo, IFNULL(livello, 'normale') AS livello, IFNULL(visibile, 1) AS visibile, creato_il FROM notizie ORDER BY creato_il DESC LIMIT 50"
   ).all();
 
-  const postInAttesa = await env.DB.prepare(
-    "SELECT id, categoria, titolo, contenuto, foto_key, solo_privato, stato, esito_ai, creato_il FROM post WHERE stato = 'in_attesa' ORDER BY creato_il ASC"
-  ).all();
+  let postInAttesa = { results: [] };
+  let postGestiti = { results: [] };
+  let commentiInAttesa = { results: [] };
+  let segnalazioniPrivate = { results: [] };
+  if (haSegnalazioni) {
+    postInAttesa = await env.DB.prepare(
+      "SELECT id, categoria, titolo, contenuto, foto_key, solo_privato, stato, esito_ai, creato_il FROM post WHERE stato = 'in_attesa' ORDER BY creato_il ASC"
+    ).all();
 
-  const postGestiti = await env.DB.prepare(
-    "SELECT id, categoria, titolo, contenuto, foto_key, solo_privato, stato, esito_ai, creato_il FROM post WHERE solo_privato = 0 AND stato IN ('approvato', 'nascosto') ORDER BY creato_il DESC LIMIT 50"
-  ).all();
+    postGestiti = await env.DB.prepare(
+      "SELECT id, categoria, titolo, contenuto, foto_key, solo_privato, stato, esito_ai, creato_il FROM post WHERE solo_privato = 0 AND stato IN ('approvato', 'nascosto') ORDER BY creato_il DESC LIMIT 50"
+    ).all();
 
-  const commentiInAttesa = await env.DB.prepare(
-    "SELECT id, target_tipo, target_id, contenuto, esito_ai, creato_il FROM commenti WHERE stato = 'in_attesa' ORDER BY creato_il ASC"
-  ).all();
+    commentiInAttesa = await env.DB.prepare(
+      "SELECT id, target_tipo, target_id, contenuto, esito_ai, creato_il FROM commenti WHERE stato = 'in_attesa' ORDER BY creato_il ASC"
+    ).all();
 
-  const segnalazioniPrivate = await env.DB.prepare(
-    "SELECT id, categoria, titolo, contenuto, foto_key, solo_privato, stato, esito_ai, creato_il FROM post WHERE solo_privato = 1 AND stato != 'scartato' ORDER BY creato_il DESC LIMIT 50"
-  ).all();
+    segnalazioniPrivate = await env.DB.prepare(
+      "SELECT id, categoria, titolo, contenuto, foto_key, solo_privato, stato, esito_ai, creato_il FROM post WHERE solo_privato = 1 AND stato != 'scartato' ORDER BY creato_il DESC LIMIT 50"
+    ).all();
+  }
 
   let luoghi = LUOGHI_INIZIALI;
   try {
@@ -356,7 +382,14 @@ export async function handleAdminGet(request, env) {
   return Response.json({
     ok: true,
     admin: sessione.username,
+    displayName: sessione.displayName || sessione.username,
     ruolo: sessione.ruolo,
+    role: sessione.role,
+    isSuperAdmin: Boolean(sessione.isSuperAdmin),
+    provider: sessione.provider || "local",
+    mustChangePassword: Boolean(sessione.mustChangePassword),
+    permissions: sessione.permissions || [],
+    permessiCatalogo: PERMESSI_CATALOGO,
     notizie: notizie.results || [],
     postInAttesa: postInAttesa.results || [],
     postGestiti: postGestiti.results || [],
@@ -364,6 +397,29 @@ export async function handleAdminGet(request, env) {
     segnalazioniPrivate: segnalazioniPrivate.results || [],
     luoghi
   });
+}
+
+function permessoPerAzioneAdmin(azione) {
+  if (["modera_post", "cambia_stato_post", "elimina_post", "modera_commento"].includes(azione)) {
+    return "segnalazioni.write";
+  }
+  if ([
+    "nuovo_kb_chunk",
+    "modifica_kb_chunk",
+    "toggle_kb_chunk",
+    "elimina_kb_chunk",
+    "nuova_notizia",
+    "toggle_notizia",
+    "cambia_livello_notizia",
+    "elimina_notizia",
+    "nuovo_luogo",
+    "modifica_luogo",
+    "toggle_luogo",
+    "elimina_luogo"
+  ].includes(azione)) {
+    return "kb.manage";
+  }
+  return null;
 }
 
 export async function handleAdminPost(request, env) {
@@ -376,11 +432,17 @@ export async function handleAdminPost(request, env) {
     return Response.json({ ok: false, errore: parsedJson.errore }, { status: parsedJson.status });
   }
 
-  const sessione = await verificaAdmin(request, env);
-  if (!sessione) return Response.json({ ok: false, errore: "Non autorizzato" }, { status: 401 });
-
   const body = parsedJson.data;
   const { azione } = body;
+  const permRichiesto = permessoPerAzioneAdmin(azione);
+  if (!permRichiesto) {
+    const authBase = await requirePermission(request, env, "dashboard.view");
+    if (!authBase.ok) return authBase.response;
+    return Response.json({ ok: false, errore: "Azione non valida" }, { status: 400 });
+  }
+
+  const auth = await requirePermission(request, env, permRichiesto);
+  if (!auth.ok) return auth.response;
 
   if (azione === "nuova_notizia") {
     await assicuraColonnaLivelloNotizie(env.DB);
@@ -594,4 +656,404 @@ export async function handleAdminPost(request, env) {
   }
 
   return Response.json({ ok: false, errore: "Azione non valida" }, { status: 400 });
+}
+
+// ==========================================
+// RBAC & GESTIONE AMMINISTRATORI (SOLO SUPER ADMIN)
+// ==========================================
+async function registraAuditAdmin(env, actor, action, targetUsername, details = {}) {
+  try {
+    await env.DB.prepare(
+      "INSERT INTO admin_audit_log (actor, action, target_username, details_json, created_at) VALUES (?, ?, ?, ?, ?)"
+    )
+      .bind(
+        String(actor || "unknown"),
+        String(action || "unknown"),
+        targetUsername ? String(targetUsername) : null,
+        JSON.stringify(details || {}),
+        new Date().toISOString()
+      )
+      .run();
+  } catch (err) {
+    console.error("[audit] Errore scrittura admin_audit_log:", err?.message || "errore sconosciuto");
+  }
+  await inviaNotificaAuditRbac(env, { actor, action, targetUsername, details }).catch(() => {});
+}
+
+function filtraPermessiAssegnabili(input) {
+  if (!Array.isArray(input)) return [];
+  const puliti = new Set();
+  for (const p of input) {
+    const key = String(p || "").trim();
+    if (PERMESSI_ASSEGNABILI.includes(key)) {
+      puliti.add(key);
+    }
+  }
+  return Array.from(puliti);
+}
+
+export async function handleAdminUsersGet(request, env) {
+  const auth = await requirePermission(request, env, "admins.manage");
+  if (!auth.ok) return auth.response;
+
+  try {
+    const usersRes = await env.DB.prepare(
+      `SELECT id, username, display_name, email, role, totp_enabled, is_active, must_change_password, created_at, last_login_at
+       FROM admin_users
+       ORDER BY id ASC`
+    ).all();
+
+    const permsRes = await env.DB.prepare(
+      "SELECT user_id, perm_key FROM admin_permissions ORDER BY perm_key ASC"
+    ).all();
+
+    const permMap = new Map();
+    for (const r of permsRes?.results || []) {
+      const uid = Number(r.user_id);
+      if (!permMap.has(uid)) permMap.set(uid, []);
+      permMap.get(uid).push(String(r.perm_key));
+    }
+
+    const users = (usersRes?.results || []).map((u) => ({
+      id: Number(u.id),
+      username: u.username,
+      display_name: u.display_name,
+      email: u.email || "",
+      role: u.role,
+      totp_enabled: Number(u.totp_enabled) === 1,
+      is_active: Number(u.is_active) === 1,
+      must_change_password: Number(u.must_change_password) === 1,
+      created_at: u.created_at,
+      last_login_at: u.last_login_at || null,
+      permissions: u.role === "super_admin" ? [...PERMESSI_CATALOGO] : (permMap.get(Number(u.id)) || [])
+    }));
+
+    return Response.json({
+      ok: true,
+      currentSuperAdmin: {
+        username: auth.sessione.username,
+        provider: auth.sessione.provider || "github",
+        role: auth.sessione.role
+      },
+      users,
+      assignablePermissions: PERMESSI_ASSEGNABILI,
+      presets: PRESET_PERMESSI
+    });
+  } catch (err) {
+    console.error("[admin/users] Errore lettura:", err?.message || "errore sconosciuto");
+    return Response.json({ ok: false, errore: "Errore lettura amministratori." }, { status: 500 });
+  }
+}
+
+export async function handleAdminUsersPost(request, env) {
+  if (!verificaStessaOrigine(request)) {
+    return Response.json({ ok: false, errore: "Origine richiesta non autorizzata (CSRF)." }, { status: 403 });
+  }
+
+  const auth = await requirePermission(request, env, "admins.manage");
+  if (!auth.ok) return auth.response;
+
+  const parsedJson = await leggiJsonEntroLimite(request, MAX_JSON_BODY_BYTES);
+  if (!parsedJson.ok) {
+    return Response.json({ ok: false, errore: parsedJson.errore }, { status: parsedJson.status });
+  }
+
+  const body = parsedJson.data || {};
+  const username = String(body.username || "").trim().toLowerCase();
+  const displayName = String(body.display_name || "").trim().slice(0, 80);
+  const emailCheck = validaEmailAdmin(body.email);
+  if (!emailCheck.ok) {
+    return Response.json({ ok: false, errore: emailCheck.errore }, { status: 400 });
+  }
+
+  if (!/^[a-z0-9._-]{3,32}$/.test(username)) {
+    return Response.json(
+      { ok: false, errore: "Username non valido (3-32 caratteri: lettere minuscole, numeri, ., _, -)." },
+      { status: 400 }
+    );
+  }
+  if (!displayName) {
+    return Response.json({ ok: false, errore: "Nome visualizzato obbligatorio." }, { status: 400 });
+  }
+
+  let permissions = [];
+  if (body.preset && PRESET_PERMESSI[body.preset]) {
+    permissions = [...PRESET_PERMESSI[body.preset]];
+  } else {
+    permissions = filtraPermessiAssegnabili(body.permissions);
+  }
+  if (permissions.length === 0) {
+    permissions = ["dashboard.view"];
+  }
+
+  try {
+    const existing = await env.DB.prepare("SELECT id FROM admin_users WHERE LOWER(username) = LOWER(?) LIMIT 1")
+      .bind(username)
+      .first();
+    if (existing) {
+      return Response.json({ ok: false, errore: "Esiste già un amministratore con questo username." }, { status: 409 });
+    }
+
+    const tempPassword = generaPasswordTemporanea(16);
+    const passwordHash = await generaPasswordHash(tempPassword);
+    const totpSecret = generaTotpSecretBase32(20);
+    const otpauthUri = costruisciOtpauthUri(username, totpSecret);
+    const adesso = new Date().toISOString();
+
+    const ins = await env.DB.prepare(
+      `INSERT INTO admin_users (username, display_name, email, role, password_hash, totp_secret, totp_enabled, is_active, must_change_password, created_at)
+       VALUES (?, ?, ?, 'admin', ?, ?, 1, 1, 1, ?)`
+    )
+      .bind(username, displayName, emailCheck.value, passwordHash, totpSecret, adesso)
+      .run();
+
+    const userId = Number(ins?.meta?.last_row_id);
+    if (!Number.isInteger(userId) || userId <= 0) {
+      return Response.json({ ok: false, errore: "Impossibile creare l'account." }, { status: 500 });
+    }
+
+    for (const perm of permissions) {
+      await env.DB.prepare(
+        "INSERT OR IGNORE INTO admin_permissions (user_id, perm_key, granted_at) VALUES (?, ?, ?)"
+      )
+        .bind(userId, perm, adesso)
+        .run();
+    }
+
+    await registraAuditAdmin(env, auth.sessione.username, "user.create", username, {
+      display_name: displayName,
+      preset: body.preset || null,
+      permissions
+    });
+
+    return Response.json({
+      ok: true,
+      user: {
+        id: userId,
+        username,
+        display_name: displayName,
+        email: emailCheck.value || "",
+        role: "admin",
+        totp_enabled: true,
+        is_active: true,
+        must_change_password: true,
+        created_at: adesso,
+        last_login_at: null,
+        permissions
+      },
+      tempPassword,
+      totpSecret,
+      otpauthUri
+    }, { status: 201 });
+  } catch (err) {
+    console.error("[admin/users] Errore creazione:", err?.message || "errore sconosciuto");
+    return Response.json({ ok: false, errore: "Errore creazione amministratore." }, { status: 500 });
+  }
+}
+
+export async function handleAdminUsersPatch(request, url, env) {
+  if (!verificaStessaOrigine(request)) {
+    return Response.json({ ok: false, errore: "Origine richiesta non autorizzata (CSRF)." }, { status: 403 });
+  }
+
+  const auth = await requirePermission(request, env, "admins.manage");
+  if (!auth.ok) return auth.response;
+
+  const idStr = url.pathname.replace(/^\/api\/admin\/users\//, "").trim();
+  const userId = Number(idStr);
+  if (!Number.isInteger(userId) || userId <= 0) {
+    return Response.json({ ok: false, errore: "ID amministratore non valido." }, { status: 400 });
+  }
+
+  const parsedJson = await leggiJsonEntroLimite(request, MAX_JSON_BODY_BYTES);
+  if (!parsedJson.ok) {
+    return Response.json({ ok: false, errore: parsedJson.errore }, { status: parsedJson.status });
+  }
+
+  const body = parsedJson.data || {};
+  const adesso = new Date().toISOString();
+
+  try {
+    const target = await env.DB.prepare(
+      "SELECT id, username, display_name, role, is_active FROM admin_users WHERE id = ? LIMIT 1"
+    )
+      .bind(userId)
+      .first();
+    if (!target) {
+      return Response.json({ ok: false, errore: "Amministratore non trovato." }, { status: 404 });
+    }
+
+    // Guardrail anti-lockout: non è consentito sospendere, degradare o modificare i permessi di un super_admin
+    if (target.role === "super_admin") {
+      return Response.json(
+        { ok: false, errore: "L'account super_admin non può essere sospeso né degradato." },
+        { status: 403 }
+      );
+    }
+
+    const risposta = { ok: true };
+
+    if (typeof body.display_name === "string" && body.display_name.trim()) {
+      const nuovoNome = body.display_name.trim().slice(0, 80);
+      await env.DB.prepare("UPDATE admin_users SET display_name = ? WHERE id = ?")
+        .bind(nuovoNome, userId)
+        .run();
+    }
+
+    if (body.email !== undefined) {
+      const emailCheck = validaEmailAdmin(body.email);
+      if (!emailCheck.ok) {
+        return Response.json({ ok: false, errore: emailCheck.errore }, { status: 400 });
+      }
+      await env.DB.prepare("UPDATE admin_users SET email = ? WHERE id = ?")
+        .bind(emailCheck.value, userId)
+        .run();
+      await registraAuditAdmin(env, auth.sessione.username, "user.update_email", target.username, {
+        email: emailCheck.value || ""
+      });
+    }
+
+    if (Array.isArray(body.permissions)) {
+      const permissions = filtraPermessiAssegnabili(body.permissions);
+      await env.DB.prepare("DELETE FROM admin_permissions WHERE user_id = ?").bind(userId).run();
+      for (const perm of permissions) {
+        await env.DB.prepare(
+          "INSERT OR IGNORE INTO admin_permissions (user_id, perm_key, granted_at) VALUES (?, ?, ?)"
+        )
+          .bind(userId, perm, adesso)
+          .run();
+      }
+      await registraAuditAdmin(env, auth.sessione.username, "user.update_perms", target.username, { permissions });
+    }
+
+    if (typeof body.is_active === "boolean" || body.is_active === 0 || body.is_active === 1) {
+      const attivo = body.is_active === true || body.is_active === 1 ? 1 : 0;
+      await env.DB.prepare(
+        attivo
+          ? "UPDATE admin_users SET is_active = 1 WHERE id = ?"
+          : "UPDATE admin_users SET is_active = 0, session_version = COALESCE(session_version, 1) + 1 WHERE id = ?"
+      )
+        .bind(userId)
+        .run();
+      await registraAuditAdmin(
+        env,
+        auth.sessione.username,
+        attivo ? "user.activate" : "user.suspend",
+        target.username,
+        {}
+      );
+    }
+
+    if (body.reset_password === true) {
+      const tempPassword = generaPasswordTemporanea(16);
+      const passwordHash = await generaPasswordHash(tempPassword);
+      await env.DB.prepare(
+        "UPDATE admin_users SET password_hash = ?, must_change_password = 1, session_version = COALESCE(session_version, 1) + 1 WHERE id = ?"
+      )
+        .bind(passwordHash, userId)
+        .run();
+      risposta.tempPassword = tempPassword;
+      await registraAuditAdmin(env, auth.sessione.username, "user.reset_password", target.username, {});
+    }
+
+    if (body.reset_totp === true) {
+      const totpSecret = generaTotpSecretBase32(20);
+      const otpauthUri = costruisciOtpauthUri(target.username, totpSecret);
+      await env.DB.prepare(
+        "UPDATE admin_users SET totp_secret = ?, totp_enabled = 1, session_version = COALESCE(session_version, 1) + 1 WHERE id = ?"
+      )
+        .bind(totpSecret, userId)
+        .run();
+      risposta.totpSecret = totpSecret;
+      risposta.otpauthUri = otpauthUri;
+      await registraAuditAdmin(env, auth.sessione.username, "user.reset_totp", target.username, {});
+    }
+
+    return Response.json(risposta);
+  } catch (err) {
+    console.error("[admin/users] Errore aggiornamento:", err?.message || "errore sconosciuto");
+    return Response.json({ ok: false, errore: "Errore aggiornamento amministratore." }, { status: 500 });
+  }
+}
+
+export async function handleAdminUsersDelete(request, url, env) {
+  if (!verificaStessaOrigine(request)) {
+    return Response.json({ ok: false, errore: "Origine richiesta non autorizzata (CSRF)." }, { status: 403 });
+  }
+
+  const auth = await requirePermission(request, env, "admins.manage");
+  if (!auth.ok) return auth.response;
+
+  const idStr = url.pathname.replace(/^\/api\/admin\/users\//, "").trim();
+  const userId = Number(idStr);
+  if (!Number.isInteger(userId) || userId <= 0) {
+    return Response.json({ ok: false, errore: "ID amministratore non valido." }, { status: 400 });
+  }
+
+  try {
+    const target = await env.DB.prepare(
+      "SELECT id, username, display_name, role, is_active FROM admin_users WHERE id = ? LIMIT 1"
+    )
+      .bind(userId)
+      .first();
+    if (!target) {
+      return Response.json({ ok: false, errore: "Amministratore non trovato." }, { status: 404 });
+    }
+
+    if (target.role === "super_admin") {
+      return Response.json(
+        { ok: false, errore: "Impossibile eliminare un account super_admin." },
+        { status: 403 }
+      );
+    }
+
+    if (
+      (auth.sessione.id && Number(auth.sessione.id) === userId) ||
+      String(target.username || "").toLowerCase() === String(auth.sessione.username || "").toLowerCase()
+    ) {
+      return Response.json(
+        { ok: false, errore: "Non puoi eliminare il tuo stesso account corrente." },
+        { status: 400 }
+      );
+    }
+
+    if (auth.sessione.provider !== "github" && Number(target.is_active) === 1) {
+      const cnt = await env.DB.prepare("SELECT COUNT(*) AS n FROM admin_users WHERE is_active = 1").first();
+      if (Number(cnt?.n || 0) <= 1) {
+        return Response.json(
+          { ok: false, errore: "Impossibile eliminare l'ultimo amministratore attivo." },
+          { status: 400 }
+        );
+      }
+    }
+
+    await env.DB.prepare("DELETE FROM password_reset_tokens WHERE user_id = ?").bind(userId).run();
+    await env.DB.prepare("DELETE FROM admin_permissions WHERE user_id = ?").bind(userId).run();
+    await env.DB.prepare("DELETE FROM admin_users WHERE id = ?").bind(userId).run();
+
+    await registraAuditAdmin(env, auth.sessione.username, "user.delete", target.username, {
+      display_name: target.display_name || "",
+      role: target.role
+    });
+
+    return Response.json({ ok: true, deletedUsername: target.username });
+  } catch (err) {
+    console.error("[admin/users] Errore eliminazione:", err?.message || "errore sconosciuto");
+    return Response.json({ ok: false, errore: "Errore eliminazione amministratore." }, { status: 500 });
+  }
+}
+
+export async function handleAdminAuditGet(request, env) {
+  const auth = await requirePermission(request, env, "admins.manage");
+  if (!auth.ok) return auth.response;
+
+  try {
+    const res = await env.DB.prepare(
+      "SELECT id, actor, action, target_username, details_json, created_at FROM admin_audit_log ORDER BY id DESC LIMIT 50"
+    ).all();
+    return Response.json({ ok: true, logs: res?.results || [] });
+  } catch (err) {
+    console.error("[admin/audit] Errore lettura:", err?.message || "errore sconosciuto");
+    return Response.json({ ok: false, errore: "Errore lettura log di audit." }, { status: 500 });
+  }
 }

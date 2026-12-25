@@ -809,3 +809,215 @@ if ("serviceWorker" in navigator) {
     await inviaRichiestaChat(text);
   });
 })();
+
+/* =========================================================================
+   Tema stagionale Feste (20 dic – 7 gen) — solo portale pubblico
+   ========================================================================= */
+(() => {
+  if (!document.body.classList.contains("public-portal")) return;
+
+  const now = new Date();
+  const month = now.getMonth() + 1;
+  const day = now.getDate();
+
+  const isFestivo = (month === 12 && day >= 20) || (month === 1 && day <= 7);
+  if (!isFestivo) return;
+
+  const seasonYear = month === 12 ? now.getFullYear() : now.getFullYear() - 1;
+  const nextYear = seasonYear + 1;
+  const DISMISS_KEY = `gaf_xmas_dismissed_${seasonYear}`;
+  try {
+    if (sessionStorage.getItem(DISMISS_KEY) === "1") return;
+  } catch {
+    // sessionStorage non disponibile
+  }
+
+  const isCapodanno = (month === 12 && day === 31) || (month === 1 && day === 1);
+
+  let greeting = "Buone Feste e Buon Natale da Guardare al Futuro – Parghelia";
+  if ((month === 12 && day >= 27) || (month === 1 && day === 1)) {
+    greeting = `Buone Feste e Felice Anno Nuovo ${nextYear} da Guardare al Futuro – Parghelia`;
+  } else if (month === 1 && day >= 2 && day <= 7) {
+    greeting = "Buone Feste e Buona Epifania da Guardare al Futuro – Parghelia";
+  }
+
+  const stickyTop = document.querySelector(".sticky-top");
+  const header = stickyTop?.querySelector("header");
+
+  // 1) Luci natalizie discrete lungo il bordo inferiore dell'header
+  let lightsEl = null;
+  if (header) {
+    header.classList.add("xmas-header");
+    lightsEl = document.createElement("div");
+    lightsEl.className = "xmas-lights";
+    lightsEl.setAttribute("aria-hidden", "true");
+    const colors = ["gold", "red", "green", "white"];
+    const bulbCount = window.innerWidth < 640 ? 16 : 28;
+    for (let i = 0; i < bulbCount; i++) {
+      const b = document.createElement("span");
+      b.className = `xmas-bulb ${colors[i % colors.length]}`;
+      lightsEl.appendChild(b);
+    }
+    header.appendChild(lightsEl);
+  }
+
+  // 2) Banner auguri con pulsante di chiusura per la sessione
+  let bannerEl = null;
+  if (stickyTop) {
+    bannerEl = document.createElement("div");
+    bannerEl.className = "xmas-banner";
+    bannerEl.setAttribute("role", "status");
+
+    const textSpan = document.createElement("span");
+    textSpan.className = "xmas-banner-text";
+    textSpan.textContent = greeting;
+
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "xmas-close";
+    closeBtn.setAttribute("aria-label", "Nascondi effetti natalizi");
+    closeBtn.textContent = "✕";
+
+    bannerEl.append(textSpan, closeBtn);
+    stickyTop.appendChild(bannerEl);
+
+    closeBtn.addEventListener("click", () => {
+      try {
+        sessionStorage.setItem(DISMISS_KEY, "1");
+      } catch {
+        // ignora
+      }
+      bannerEl?.remove();
+      lightsEl?.remove();
+      header?.classList.remove("xmas-header");
+      layerEl?.remove();
+    });
+  }
+
+  // 3) Layer non bloccante: slitta di Babbo Natale con renne + neve leggera (+ scintille 31 dic / 1 gen)
+  const layerEl = document.createElement("div");
+  layerEl.className = "xmas-layer";
+  layerEl.setAttribute("aria-hidden", "true");
+
+  const sleighEl = document.createElement("div");
+  sleighEl.className = "xmas-sleigh";
+  sleighEl.innerHTML = `<svg viewBox="0 0 220 62" width="100%" height="100%" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <!-- Redini -->
+    <path d="M80 34 Q108 38 134 29 M80 36 Q128 42 178 30" stroke="#fbbf24" stroke-width="1.2" stroke-linecap="round" opacity="0.85"/>
+    <!-- Slitta -->
+    <path d="M18 46 Q24 52 54 52 L74 52 Q84 52 86 44" stroke="#fbbf24" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M22 46 L26 42 M68 46 L72 51" stroke="#fbbf24" stroke-width="2" stroke-linecap="round"/>
+    <path d="M22 42 L76 42 Q80 34 72 28 L60 28 L56 36 L30 36 Q22 36 22 42 Z" fill="#b91c1c" stroke="#7f1d1d" stroke-width="1"/>
+    <!-- Sacco regali -->
+    <ellipse cx="34" cy="29" rx="11" ry="8" fill="#15803d"/>
+    <path d="M28 23 Q34 20 40 23" stroke="#fbbf24" stroke-width="1.4" stroke-linecap="round"/>
+    <!-- Babbo Natale -->
+    <circle cx="52" cy="24" r="6" fill="#dc2626"/>
+    <circle cx="52" cy="15" r="4.2" fill="#fde68a"/>
+    <path d="M47 13 Q52 5 57 12 Z" fill="#dc2626"/>
+    <circle cx="58" cy="12" r="1.8" fill="#f8fafc"/>
+    <path d="M48 18 Q52 22 56 18 Z" fill="#f8fafc"/>
+    <!-- Renna 1 -->
+    <g transform="translate(122, 18)">
+      <ellipse cx="14" cy="16" rx="10" ry="5.5" fill="#92400e"/>
+      <path d="M21 13 L26 7 L29 8 L25 16 Z" fill="#92400e"/>
+      <circle cx="29.5" cy="7.5" r="1.6" fill="#dc2626"/>
+      <path d="M24 6 L22 1 M24 6 L26 2 M26 2 L28 1" stroke="#451a03" stroke-width="1.1" stroke-linecap="round"/>
+      <path d="M8 20 L5 29 M12 20 L10 29 M17 20 L19 29 M21 20 L24 28" stroke="#78350f" stroke-width="1.8" stroke-linecap="round"/>
+    </g>
+    <!-- Renna 2 (Rudolph davanti) -->
+    <g transform="translate(166, 15)">
+      <ellipse cx="14" cy="16" rx="10.5" ry="5.5" fill="#92400e"/>
+      <path d="M21 13 L27 6 L30 7 L25 16 Z" fill="#92400e"/>
+      <circle cx="30.5" cy="6.8" r="2.2" fill="#ef4444"/>
+      <path d="M24 6 L22 0 M24 6 L27 1 M27 1 L29 0" stroke="#451a03" stroke-width="1.1" stroke-linecap="round"/>
+      <path d="M8 20 L4 29 M12 20 L10 29 M18 20 L21 29 M22 20 L26 28" stroke="#78350f" stroke-width="1.8" stroke-linecap="round"/>
+    </g>
+  </svg>`;
+  layerEl.appendChild(sleighEl);
+
+  // Babbo Natale che cavalca una renna, in volo occasionale in senso opposto
+  const riderSvg = `<svg viewBox="0 0 112 70" width="100%" height="100%" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <!-- Corpo renna -->
+    <ellipse cx="52" cy="44" rx="22" ry="11" fill="#92400e"/>
+    <path d="M68 38 L80 22 L87 24 L76 44 Z" fill="#92400e"/>
+    <!-- Muso e naso rosso -->
+    <ellipse cx="88" cy="24" rx="8" ry="5" fill="#78350f"/>
+    <circle cx="95" cy="23" r="3" fill="#ef4444"/>
+    <circle cx="86" cy="21" r="1.2" fill="#1e293b"/>
+    <!-- Corna -->
+    <path d="M81 19 L77 6 M79 12 L72 9 M84 19 L89 7 M86 12 L93 10" stroke="#451a03" stroke-width="2" stroke-linecap="round"/>
+    <!-- Zampe in corsa -->
+    <path d="M36 52 L24 64 M45 53 L39 66 M60 52 L67 65 M68 50 L79 62" stroke="#78350f" stroke-width="3.2" stroke-linecap="round"/>
+    <!-- Coda -->
+    <path d="M30 42 L22 39" stroke="#fef3c7" stroke-width="3" stroke-linecap="round"/>
+    <!-- Babbo Natale in sella -->
+    <path d="M40 34 L48 18 L60 20 L56 36 Z" fill="#dc2626"/>
+    <!-- Sciarpa svolazzante -->
+    <path d="M47 21 Q32 18 20 24" stroke="#fbbf24" stroke-width="3" stroke-linecap="round"/>
+    <!-- Braccio che saluta / tiene le redini -->
+    <path d="M58 22 L76 24" stroke="#dc2626" stroke-width="3.2" stroke-linecap="round"/>
+    <circle cx="77" cy="24" r="2.2" fill="#f8fafc"/>
+    <path d="M48 21 L38 11" stroke="#dc2626" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="37" cy="10" r="2.2" fill="#f8fafc"/>
+    <!-- Testa, barba e cappello -->
+    <circle cx="53" cy="14" r="5.5" fill="#fde68a"/>
+    <path d="M48 16 Q53 23 58 16 Z" fill="#f8fafc"/>
+    <path d="M47 11 Q53 1 60 11 Z" fill="#dc2626"/>
+    <rect x="46" y="10" width="15" height="3" rx="1.5" fill="#f8fafc"/>
+    <circle cx="46" cy="5" r="2.4" fill="#f8fafc"/>
+  </svg>`;
+
+  for (const cls of ["xmas-rider xmas-rider-a", "xmas-rider xmas-rider-b"]) {
+    const rider = document.createElement("div");
+    rider.className = cls;
+    rider.innerHTML = riderSvg;
+    layerEl.appendChild(rider);
+  }
+
+  const flakes = [
+    { left: 6, size: 12, dur: 11, delay: -2 },
+    { left: 14, size: 10, dur: 14, delay: -7 },
+    { left: 23, size: 14, dur: 12, delay: -4 },
+    { left: 32, size: 9, dur: 16, delay: -10 },
+    { left: 41, size: 11, dur: 13, delay: -1 },
+    { left: 52, size: 13, dur: 15, delay: -6 },
+    { left: 61, size: 10, dur: 12, delay: -8 },
+    { left: 70, size: 12, dur: 14, delay: -3 },
+    { left: 79, size: 9, dur: 17, delay: -9 },
+    { left: 86, size: 13, dur: 13, delay: -5 },
+    { left: 93, size: 11, dur: 15, delay: -11 },
+    { left: 47, size: 8, dur: 18, delay: -13 }
+  ];
+  for (const f of flakes) {
+    const el = document.createElement("span");
+    el.className = "xmas-flake";
+    el.textContent = "❄";
+    el.style.left = `${f.left}%`;
+    el.style.fontSize = `${f.size}px`;
+    el.style.animationDuration = `${f.dur}s`;
+    el.style.animationDelay = `${f.delay}s`;
+    layerEl.appendChild(el);
+  }
+
+  if (isCapodanno) {
+    const sparkles = [
+      { left: 15, top: 24, delay: 0 },
+      { left: 28, top: 38, delay: 1.2 },
+      { left: 45, top: 22, delay: 0.6 },
+      { left: 63, top: 34, delay: 1.9 },
+      { left: 78, top: 26, delay: 0.9 },
+      { left: 88, top: 42, delay: 2.4 }
+    ];
+    for (const s of sparkles) {
+      const sp = document.createElement("span");
+      sp.className = "xmas-sparkle";
+      sp.style.left = `${s.left}%`;
+      sp.style.top = `${s.top}%`;
+      sp.style.animationDelay = `${s.delay}s`;
+      layerEl.appendChild(sp);
+    }
+  }
+
+  document.body.appendChild(layerEl);
+})();

@@ -8,13 +8,21 @@ import { handleChatPost } from "./src/chat.js";
 import {
   handleAuthGet,
   handleLoginPost,
-  handleLogoutPost
+  handleLogoutPost,
+  handleChangePasswordPost,
+  handleForgotPasswordPost,
+  handleResetPasswordPost
 } from "./src/auth.js";
 import {
   handleAdminGet,
   handleAdminPost,
   handleAdminKbGet,
-  handleAdminDriveGet
+  handleAdminDriveGet,
+  handleAdminUsersGet,
+  handleAdminUsersPost,
+  handleAdminUsersPatch,
+  handleAdminUsersDelete,
+  handleAdminAuditGet
 } from "./src/admin.js";
 import { eseguiPulizia } from "./src/retention.js";
 
@@ -28,11 +36,11 @@ function isPercorsoRiservato(pathname) {
     pathname === "/admin.html" ||
     pathname === "/admin.js" ||
     pathname === "/api/admin" ||
-    pathname === "/api/admin/kb" ||
-    pathname === "/api/admin/drive" ||
+    pathname.startsWith("/api/admin/") ||
     pathname === "/api/login" ||
     pathname === "/api/logout" ||
     pathname === "/api/auth" ||
+    pathname.startsWith("/api/auth/") ||
     pathname.startsWith("/api/foto/")
   );
 }
@@ -96,6 +104,12 @@ export default {
       response = handleLogoutPost(request);
     } else if (url.pathname === "/api/auth" && request.method === "GET") {
       response = await handleAuthGet(request, env);
+    } else if (url.pathname === "/api/auth/forgot-password" && request.method === "POST") {
+      response = await handleForgotPasswordPost(request, env);
+    } else if (url.pathname === "/api/auth/reset-password" && request.method === "POST") {
+      response = await handleResetPasswordPost(request, env);
+    } else if (url.pathname === "/api/admin/change-password" && request.method === "POST") {
+      response = await handleChangePasswordPost(request, env);
     } else if (url.pathname === "/api/admin") {
       if (request.method === "GET") response = await handleAdminGet(request, env);
       else if (request.method === "POST") response = await handleAdminPost(request, env);
@@ -104,6 +118,16 @@ export default {
       response = await handleAdminKbGet(request, url, env);
     } else if (url.pathname === "/api/admin/drive" && request.method === "GET") {
       response = await handleAdminDriveGet(request, url, env);
+    } else if (url.pathname === "/api/admin/users" && request.method === "GET") {
+      response = await handleAdminUsersGet(request, env);
+    } else if (url.pathname === "/api/admin/users" && request.method === "POST") {
+      response = await handleAdminUsersPost(request, env);
+    } else if (url.pathname.startsWith("/api/admin/users/") && request.method === "PATCH") {
+      response = await handleAdminUsersPatch(request, url, env);
+    } else if (url.pathname.startsWith("/api/admin/users/") && request.method === "DELETE") {
+      response = await handleAdminUsersDelete(request, url, env);
+    } else if (url.pathname === "/api/admin/audit" && request.method === "GET") {
+      response = await handleAdminAuditGet(request, env);
     } else {
       response = await env.ASSETS.fetch(request);
     }

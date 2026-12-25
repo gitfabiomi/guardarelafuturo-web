@@ -229,6 +229,11 @@ const Area = (() => {
       return;
     }
     dati = d;
+    if (d.mustChangePassword && d.provider !== "github" && !opzioni.login) {
+      toast("Cambio password obbligatorio al primo accesso.", true);
+      setTimeout(() => location.replace(BASE), 400);
+      return;
+    }
     montaHeader();
     if (opzioni.login) mostraLogin(false);
     aggiornaBadge(notifiche().totale);

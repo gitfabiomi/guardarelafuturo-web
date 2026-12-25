@@ -8,6 +8,7 @@
   <title>Luoghi – Area riservata</title>
   <link rel="stylesheet" href="/style.css" />
   <link rel="stylesheet" href="/areariservata/area.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
 </head>
 <body class="area">
   <header class="area-bar" id="area-bar"></header>
@@ -25,8 +26,10 @@
           <option value="Accessi al mare">Accessi al mare</option>
         </select>
         <input type="text" id="luogo-titolo" placeholder="Nome del luogo" maxlength="140" />
-        <input type="text" id="luogo-lat" placeholder="Latitudine (es. 38.6786)" inputmode="decimal" />
-        <input type="text" id="luogo-lng" placeholder="Longitudine (es. 15.9219)" inputmode="decimal" />
+        <input type="text" id="luogo-lat" placeholder="Latitudine (es. 38.681894)" inputmode="decimal" />
+        <input type="text" id="luogo-lng" placeholder="Longitudine (es. 15.922961)" inputmode="decimal" />
+        <div id="luogo-mini-map" aria-label="Mappa interattiva per selezionare le coordinate" style="height:220px; border-radius:10px; margin:8px 0; border:1px solid #cbd5e1;"></div>
+        <div id="luogo-geo-warn" class="ai-note ai-note-bloccato hidden" style="margin-bottom:8px;"></div>
         <input type="text" id="luogo-foto" placeholder="Percorso foto (es. /scopri.webp)" maxlength="400" />
         <input type="text" id="luogo-info" placeholder="Informazioni utili (accessi, orari, note)" maxlength="1000" />
         <textarea id="luogo-desc" rows="3" placeholder="Descrizione del luogo..." maxlength="2000"></textarea>
@@ -43,6 +46,7 @@
       </section>
     </div>
   </main>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script src="/areariservata/area.js"></script>
   <script src="/areariservata/luoghi.js"></script>
 </body>

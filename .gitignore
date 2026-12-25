@@ -2,6 +2,7 @@
 .wrangler/
 .DS_Store
 node_modules/
+.venv/
 .venv-kb/
 atti_selezionati/
 docs/kb_pronti/
