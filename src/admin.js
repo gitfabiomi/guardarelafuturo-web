@@ -22,7 +22,7 @@ import {
 } from "./contenuti.js";
 import { inviaNotificaAuditRbac } from "./telegram.js";
 import { sincronizzaAttiNotizie } from "./digest.js";
-import { AI_MODELS, estraiTestoRispostaAi } from "./ai-models.js";
+import { AI_MODELS, eseguiModelloAi, estraiTestoRispostaAi } from "./ai-models.js";
 
 const STATI_AMMESSI = new Set([
   "in_attesa",
@@ -1093,7 +1093,7 @@ Regole obbligatorie:
 - Non aggiungere link esterni né formule introduttive ("Ecco il riassunto:"). Restituisci direttamente il testo pronto.`;
 
   try {
-    const aiResp = await env.AI.run(AI_MODELS.general, {
+    const aiResp = await eseguiModelloAi(env, AI_MODELS.general, {
       messages: [
         { role: "system", content: promptSistema },
         { role: "user", content: `${titolo ? `Titolo: ${titolo}\n\n` : ""}${testo}` }

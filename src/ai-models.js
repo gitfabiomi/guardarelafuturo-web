@@ -4,6 +4,27 @@ export const AI_MODELS = {
 };
 
 /**
+ * Invoca Workers AI disabilitando il thinking mode quando supportato
+ * (evita che `reasoning` consumi `max_tokens` lasciando `content: null`).
+ * Se il modello rifiuta `chat_template_kwargs`, ritenta senza parametro extra.
+ */
+export async function eseguiModelloAi(env, model, { messages, max_tokens, temperature }) {
+  const basePayload = { messages, max_tokens, temperature };
+  try {
+    return await env.AI.run(model, {
+      ...basePayload,
+      chat_template_kwargs: { enable_thinking: false }
+    });
+  } catch (err) {
+    const msg = String(err?.message || "").toLowerCase();
+    if (msg.includes("chat_template_kwargs") || msg.includes("additional") || msg.includes("validation") || msg.includes("400")) {
+      return await env.AI.run(model, basePayload);
+    }
+    throw err;
+  }
+}
+
+/**
  * Estrae il testo pulito da una risposta Workers AI (supporta sia formato
  * legacy `{ response }` sia formato OpenAI-compatible `{ choices }`),
  * rimuovendo eventuali blocchi di ragionamento `<think>...</think>`.

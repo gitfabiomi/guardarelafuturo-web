@@ -7,7 +7,7 @@ import {
 import { rilevaTipoImmagineReale, pulisciImmagine } from "./immagini.js";
 import { verificaRateLimitInvio } from "./auth.js";
 import { inviaNotificaTelegram } from "./telegram.js";
-import { AI_MODELS, estraiJsonDaRispostaAi } from "./ai-models.js";
+import { AI_MODELS, eseguiModelloAi, estraiJsonDaRispostaAi } from "./ai-models.js";
 
 const TIPI_IMMAGINE_AMMESSI = {
   "image/jpeg": "jpg",
@@ -222,7 +222,7 @@ Rispondi SOLO con un JSON valido con queste 7 chiavi:
       if (!env.AI) {
         esitoAi = "[ERRORE AI] Binding 'AI' non configurato";
       } else {
-        const aiResp = await env.AI.run(AI_MODELS.classify, {
+        const aiResp = await eseguiModelloAi(env, AI_MODELS.classify, {
           messages: [
             { role: "system", content: promptSistema },
             { role: "user", content: `Titolo: ${titoloFinale || "-"}\nTesto: ${testoFinale}` }

@@ -37,9 +37,9 @@ name = "RL_CHAT"
 namespace_id = "1003"
 simple = { limit = 12, period = 60 }
 
-# Pulizia giornaliera (03:00 UTC) e pubblicazione atti rilevanti in Notizie (19:00 UTC).
+# Pulizia giornaliera (03:00 UTC), digest atti (19:00 UTC) e sync alertparghelia (ogni 30 min).
 [triggers]
-crons = ["0 3 * * *", "0 19 * * *"]
+crons = ["0 3 * * *", "0 19 * * *", "*/30 * * * *"]
 
 [observability]
 enabled = true

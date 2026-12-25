@@ -28,6 +28,7 @@ import {
 } from "./src/admin.js";
 import { eseguiPulizia } from "./src/retention.js";
 import { sincronizzaAttiNotizie } from "./src/digest.js";
+import { sincronizzaAlertParghelia } from "./src/telegram-sync.js";
 
 // ==========================================
 // ROUTER PRINCIPALE DEL WORKER + HEADER SICUREZZA
@@ -145,6 +146,8 @@ export default {
   async scheduled(event, env, ctx) {
     if (event?.cron === "0 19 * * *") {
       ctx.waitUntil(sincronizzaAttiNotizie(env));
+    } else if (event?.cron === "*/30 * * * *") {
+      ctx.waitUntil(sincronizzaAlertParghelia(env));
     } else {
       ctx.waitUntil(eseguiPulizia(env));
     }

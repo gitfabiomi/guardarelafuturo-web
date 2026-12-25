@@ -106,6 +106,7 @@ function mostraSezione(target) {
 
   const isHome = sezioneDom === "notizie";
   document.getElementById("btn-torna-home")?.classList.toggle("hidden", isHome);
+  document.getElementById("btn-header-back-mobile")?.classList.toggle("hidden", isHome);
   document.getElementById("drawer-home-btn")?.classList.toggle("hidden", isHome);
 
   document.querySelectorAll(".bottom-nav-item[data-sezione]").forEach((btn) => {
@@ -126,6 +127,7 @@ document.querySelectorAll("[data-sezione]").forEach((btn) => {
 });
 
 document.getElementById("btn-torna-home")?.addEventListener("click", () => mostraSezione("notizie"));
+document.getElementById("btn-header-back-mobile")?.addEventListener("click", () => mostraSezione("notizie"));
 document.getElementById("home-open-map")?.addEventListener("click", () => mostraSezione("scopri"));
 document.getElementById("home-open-history")?.addEventListener("click", () => mostraSezione("storia"));
 
@@ -792,7 +794,7 @@ if ("serviceWorker" in navigator) {
     const isOpen = !panel.hidden;
     panel.hidden = isOpen;
     toggleBtn.setAttribute("aria-expanded", String(!isOpen));
-    if (!isOpen) input.focus();
+    if (!isOpen && window.innerWidth > 640) input.focus();
   });
 
   closeBtn?.addEventListener("click", () => {

@@ -1,5 +1,5 @@
 import { inviaNotificaDigestAttiTelegram } from "./telegram.js";
-import { AI_MODELS, estraiJsonDaRispostaAi } from "./ai-models.js";
+import { AI_MODELS, eseguiModelloAi, estraiJsonDaRispostaAi } from "./ai-models.js";
 
 const MAX_ATTI_GIORNO = 10;
 
@@ -140,7 +140,7 @@ Regole obbligatorie:
   - "descrizione": stringa di 2-3 righe puramente fattuali.`;
 
     try {
-      const aiResp = await env.AI.run(AI_MODELS.general, {
+      const aiResp = await eseguiModelloAi(env, AI_MODELS.general, {
         messages: [
           { role: "system", content: promptSistema },
           {
