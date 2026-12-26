@@ -41,7 +41,10 @@ export function pulisciJpeg(rawBuffer) {
   const src = new Uint8Array(rawBuffer);
   if (src.length < 4 || src[0] !== 0xff || src[1] !== 0xd8) return null;
 
-  const out = [0xff, 0xd8];
+  const out = new Uint8Array(src.length);
+  out[0] = 0xff;
+  out[1] = 0xd8;
+  let offset = 2;
   let i = 2;
 
   while (i < src.length) {
@@ -54,18 +57,23 @@ export function pulisciJpeg(rawBuffer) {
 
     // Start of Scan (0xDA): da qui in poi ci sono i dati compressi fino a EOI (0xD9)
     if (marker === 0xda) {
-      out.push(0xff, 0xda);
-      for (let j = i; j < src.length; j++) out.push(src[j]);
-      return new Uint8Array(out).buffer;
+      out[offset++] = 0xff;
+      out[offset++] = 0xda;
+      const tail = src.subarray(i);
+      out.set(tail, offset);
+      offset += tail.length;
+      return out.subarray(0, offset);
     }
 
     if (marker === 0xd9) {
-      out.push(0xff, 0xd9);
-      return new Uint8Array(out).buffer;
+      out[offset++] = 0xff;
+      out[offset++] = 0xd9;
+      return out.subarray(0, offset);
     }
 
     if ((marker >= 0xd0 && marker <= 0xd7) || marker === 0x01) {
-      out.push(0xff, marker);
+      out[offset++] = 0xff;
+      out[offset++] = marker;
       continue;
     }
 
@@ -76,14 +84,16 @@ export function pulisciJpeg(rawBuffer) {
     // Rimuove APP1..APP15 (EXIF, XMP, ICC, GPS) e COM (0xFE); mantiene APP0 (JFIF) e tabelle/SOF
     const isMetadata = (marker >= 0xe1 && marker <= 0xef) || marker === 0xfe;
     if (!isMetadata) {
-      out.push(0xff, marker);
-      for (let j = 0; j < segLen; j++) out.push(src[i + j]);
+      out[offset++] = 0xff;
+      out[offset++] = marker;
+      out.set(src.subarray(i, i + segLen), offset);
+      offset += segLen;
     }
 
     i += segLen;
   }
 
-  return new Uint8Array(out).buffer;
+  return out.subarray(0, offset);
 }
 
 export function pulisciPng(rawBuffer) {
@@ -91,8 +101,9 @@ export function pulisciPng(rawBuffer) {
   if (src.length < 8) return null;
 
   const view = new DataView(rawBuffer);
-  const out = [];
-  for (let k = 0; k < 8; k++) out.push(src[k]);
+  const out = new Uint8Array(src.length);
+  out.set(src.subarray(0, 8), 0);
+  let offset = 8;
 
   const CHUNK_ESSENZIALI = new Set(["IHDR", "PLTE", "IDAT", "IEND", "tRNS", "gAMA", "sRGB"]);
   let i = 8;
@@ -105,7 +116,8 @@ export function pulisciPng(rawBuffer) {
     if (i + totalChunk > src.length) return null;
 
     if (CHUNK_ESSENZIALI.has(type)) {
-      for (let j = 0; j < totalChunk; j++) out.push(src[i + j]);
+      out.set(src.subarray(i, i + totalChunk), offset);
+      offset += totalChunk;
     }
 
     i += totalChunk;
@@ -115,7 +127,7 @@ export function pulisciPng(rawBuffer) {
     }
   }
 
-  return vistoIend ? new Uint8Array(out).buffer : null;
+  return vistoIend ? out.subarray(0, offset) : null;
 }
 
 export function pulisciWebp(rawBuffer) {

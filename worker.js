@@ -93,7 +93,9 @@ export default {
     const url = new URL(request.url);
     let response;
 
-    if (url.pathname === "/api/contenuti" && request.method === "GET") {
+    if (url.pathname === "/admin.html" || url.pathname === "/admin") {
+      response = Response.redirect(`${url.origin}/areariservata/`, 301);
+    } else if (url.pathname === "/api/contenuti" && request.method === "GET") {
       response = await handleContenutiGet(env);
     } else if (url.pathname === "/api/luoghi" && request.method === "GET") {
       response = await handleLuoghiGet(env);

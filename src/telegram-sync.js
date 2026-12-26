@@ -190,7 +190,16 @@ function parsaMessaggiTelegramHtml(html) {
 async function salvaLocandinaSuR2(env, msgId, photoUrl) {
   if (!env?.FOTO_BUCKET || !photoUrl) return null;
   try {
-    const res = await fetch(photoUrl, {
+    const parsedUrl = new URL(photoUrl);
+    const host = parsedUrl.hostname.toLowerCase();
+    if (
+      parsedUrl.protocol !== "https:" ||
+      (!host.endsWith(".cdn-telegram.org") && !host.endsWith(".telesco.pe"))
+    ) {
+      return null;
+    }
+
+    const res = await fetch(parsedUrl.toString(), {
       headers: { "User-Agent": "Mozilla/5.0" },
       signal: AbortSignal.timeout(8000)
     });

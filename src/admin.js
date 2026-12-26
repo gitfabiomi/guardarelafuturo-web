@@ -1157,11 +1157,15 @@ export async function handleAdminChatLogsGet(request, url, env) {
 
     const objects = Array.isArray(listed?.objects) ? listed.objects : [];
     const sorted = [...objects]
-      .sort((a, b) => String(b.key || "").localeCompare(String(a.key || "")));
+      .sort((a, b) => String(b.key || "").localeCompare(String(a.key || "")))
+      .slice(0, 200);
 
-    const allItems = (
-      await Promise.all(
-        sorted.map(async (obj) => {
+    const BATCH_SIZE = 20;
+    const rawItems = [];
+    for (let i = 0; i < sorted.length; i += BATCH_SIZE) {
+      const batch = sorted.slice(i, i + BATCH_SIZE);
+      const batchRes = await Promise.all(
+        batch.map(async (obj) => {
           try {
             const file = await env.CHAT_LOGS_BUCKET.get(obj.key);
             if (!file) return null;
@@ -1171,8 +1175,11 @@ export async function handleAdminChatLogsGet(request, url, env) {
             return null;
           }
         })
-      )
-    )
+      );
+      rawItems.push(...batchRes);
+    }
+
+    const allItems = rawItems
       .filter(Boolean)
       .sort((a, b) => String(b.ts || "").localeCompare(String(a.ts || "")));
 
