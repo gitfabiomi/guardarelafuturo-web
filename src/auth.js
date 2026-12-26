@@ -663,14 +663,43 @@ function escapeHtmlEmail(testo) {
 }
 
 async function inviaEmailResend(env, { to, subject, html }) {
-  const apiKey = String(env.RESEND_API_KEY || "").trim();
-  const mailFrom = String(env.MAIL_FROM || "").trim();
-  if (!apiKey || !mailFrom) {
-    return { ok: false, error: "RESEND_API_KEY o MAIL_FROM non configurati." };
-  }
   const dest = String(to || "").trim();
   if (!dest) {
     return { ok: false, error: "Indirizzo email destinatario mancante." };
+  }
+
+  const webhookUrl = String(env.GMAIL_WEBHOOK_URL || "").trim();
+  const webhookToken = String(env.GMAIL_WEBHOOK_TOKEN || "").trim();
+  if (webhookUrl && webhookToken) {
+    try {
+      const res = await fetch(webhookUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        redirect: "follow",
+        body: JSON.stringify({
+          token: webhookToken,
+          to: dest,
+          subject,
+          html
+        })
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data || data.ok !== true) {
+        console.error("[admin-email] Gmail webhook error:", res.status, data?.error || "risposta non valida");
+        return { ok: false, error: data?.error || `Errore invio Gmail webhook (HTTP ${res.status}).` };
+      }
+      return { ok: true, error: null };
+    } catch (err) {
+      const msg = err?.message || "errore sconosciuto";
+      console.error("[admin-email] Errore invio Gmail webhook:", msg);
+      return { ok: false, error: "Errore di rete durante l'invio email." };
+    }
+  }
+
+  const apiKey = String(env.RESEND_API_KEY || "").trim();
+  const mailFrom = String(env.MAIL_FROM || "").trim();
+  if (!apiKey || !mailFrom) {
+    return { ok: false, error: "GMAIL_WEBHOOK_URL/TOKEN o RESEND_API_KEY/MAIL_FROM non configurati." };
   }
 
   try {
@@ -745,11 +774,11 @@ export async function inviaEmailCredenzialiNuovoAdmin(env, { email, username, di
   if (!dest) {
     return { emailSent: false, emailError: "Email destinatario mancante." };
   }
-  const apiKey = String(env.RESEND_API_KEY || "").trim();
-  const mailFrom = String(env.MAIL_FROM || "").trim();
-  if (!apiKey || !mailFrom) {
-    console.error("[admin-email] RESEND_API_KEY o MAIL_FROM non configurati.");
-    return { emailSent: false, emailError: "RESEND_API_KEY o MAIL_FROM non configurati." };
+  const haGmail = Boolean(String(env.GMAIL_WEBHOOK_URL || "").trim() && String(env.GMAIL_WEBHOOK_TOKEN || "").trim());
+  const haResend = Boolean(String(env.RESEND_API_KEY || "").trim() && String(env.MAIL_FROM || "").trim());
+  if (!haGmail && !haResend) {
+    console.error("[admin-email] Né Gmail webhook né Resend configurati.");
+    return { emailSent: false, emailError: "GMAIL_WEBHOOK_URL/TOKEN o RESEND_API_KEY/MAIL_FROM non configurati." };
   }
 
   const nome = escapeHtmlEmail(displayName || username);
