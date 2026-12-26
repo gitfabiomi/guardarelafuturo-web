@@ -1157,10 +1157,9 @@ export async function handleAdminChatLogsGet(request, url, env) {
 
     const objects = Array.isArray(listed?.objects) ? listed.objects : [];
     const sorted = [...objects]
-      .sort((a, b) => String(b.key || "").localeCompare(String(a.key || "")))
-      .slice(0, 100);
+      .sort((a, b) => String(b.key || "").localeCompare(String(a.key || "")));
 
-    const items = (
+    const allItems = (
       await Promise.all(
         sorted.map(async (obj) => {
           try {
@@ -1183,7 +1182,7 @@ export async function handleAdminChatLogsGet(request, url, env) {
     let tettoRaggiunto = 0;
     let msSum = 0;
 
-    for (const item of items) {
+    for (const item of allItems) {
       if (item.promptInjection) promptInjection += 1;
       else if (item.tettoRaggiunto) tettoRaggiunto += 1;
       else if (item.offTopic) offTopic += 1;
@@ -1191,8 +1190,9 @@ export async function handleAdminChatLogsGet(request, url, env) {
       msSum += Math.max(0, Number(item.ms) || 0);
     }
 
-    const total = items.length;
+    const total = allItems.length;
     const avgMs = total > 0 ? Math.round(msSum / total) : 0;
+    const items = allItems.slice(0, 100);
 
     return Response.json({
       ok: true,

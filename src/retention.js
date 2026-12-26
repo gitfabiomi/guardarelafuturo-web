@@ -57,6 +57,14 @@ export async function eseguiPulizia(env) {
            OR (expires_at IS NULL AND datetime(creato_il, '+48 hours') <= datetime('now'))
          )`
     ).run();
+
+    // Pulizia contatori giornalieri Chat AI più vecchi di 90 giorni (allineato alla retention R2).
+    try {
+      await env.DB.prepare("DELETE FROM chat_daily_ip_usage WHERE day < date('now', '-90 days')").run();
+      await env.DB.prepare("DELETE FROM chat_daily_usage WHERE day < date('now', '-90 days')").run();
+    } catch (err) {
+      console.error("[retention] Errore pulizia contatori chat:", err?.message || "errore sconosciuto");
+    }
   } catch (err) {
     console.error("[retention] Errore pulizia periodica:", err.message);
   }

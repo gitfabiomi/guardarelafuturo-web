@@ -476,10 +476,6 @@ async function verificaTettoGiornalieroIp(request, env, maxPerIp = 20) {
 
     const ipHash = await calcolaHashIpGiornaliero(giorno, ip);
 
-    await env.DB.prepare(
-      "CREATE TABLE IF NOT EXISTS chat_daily_ip_usage (day TEXT NOT NULL, ip_hash TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, ip_hash))"
-    ).run();
-
     const row = await env.DB.prepare(
       `INSERT INTO chat_daily_ip_usage (day, ip_hash, count) VALUES (?, ?, 1)
        ON CONFLICT(day, ip_hash) DO UPDATE SET count = count + 1
@@ -499,18 +495,6 @@ async function verificaTettoGiornalieroIp(request, env, maxPerIp = 20) {
 async function verificaTettoGiornalieroChat(env, maxGiornaliero = 150) {
   if (!env?.DB) return { ok: true, count: 0 };
   try {
-    await env.DB.prepare(
-      "CREATE TABLE IF NOT EXISTS chat_daily_usage (day TEXT PRIMARY KEY, count INTEGER NOT NULL DEFAULT 0, last_alert_pct INTEGER NOT NULL DEFAULT 0)"
-    ).run();
-
-    try {
-      await env.DB.prepare(
-        "ALTER TABLE chat_daily_usage ADD COLUMN last_alert_pct INTEGER NOT NULL DEFAULT 0"
-      ).run();
-    } catch {
-      // Colonna già presente
-    }
-
     const giorno = new Intl.DateTimeFormat("sv-SE", {
       timeZone: "Europe/Rome"
     }).format(new Date());
