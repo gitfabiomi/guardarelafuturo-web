@@ -34,7 +34,7 @@
       .map((cb) => cb.value);
   }
 
-  function apriCredenzialiModal({ title, username, tempPassword, totpSecret, otpauthUri }) {
+  function apriCredenzialiModal({ title, username, tempPassword, totpSecret, otpauthUri, email, emailSent, emailError, emailCount }) {
     el("cred-modal-title").textContent = title;
     const righe = [];
     if (username) righe.push(`<div><strong>Username:</strong> <code>${esc(username)}</code></div>`);
@@ -46,6 +46,12 @@
     }
     if (otpauthUri) {
       righe.push(`<div style="margin-top:10px;"><a class="btn btn-sm" href="${esc(otpauthUri)}">Apri in Authenticator</a></div>`);
+    }
+    if (emailSent === true) {
+      const label = emailCount === 3 ? "3 email separate inviate" : "Email inviata";
+      righe.push(`<div class="ai-note" style="margin-top:10px;"><strong>✅ ${label}</strong>${email ? ` a <code>${esc(email)}</code>` : ""}.</div>`);
+    } else if (emailError) {
+      righe.push(`<div class="ai-note ai-note-bloccato" style="margin-top:10px;"><strong>⚠️ Email non inviata:</strong> ${esc(emailError)}</div>`);
     }
     el("cred-modal-body").innerHTML = righe.join("");
     el("cred-modal").classList.remove("hidden");
@@ -202,7 +208,11 @@
         username,
         tempPassword: data.tempPassword,
         totpSecret: data.totpSecret,
-        otpauthUri: data.otpauthUri
+        otpauthUri: data.otpauthUri,
+        email,
+        emailSent: data.emailSent,
+        emailError: data.emailError,
+        emailCount: 3
       });
       await caricaTutto();
     } catch {
@@ -265,7 +275,11 @@
         apriCredenzialiModal({
           title: `Nuova password per @${user.username}`,
           username: user.username,
-          tempPassword: data.tempPassword
+          tempPassword: data.tempPassword,
+          email: user.email,
+          emailSent: data.emailSent,
+          emailError: data.emailError,
+          emailCount: 1
         });
       });
     } else if (action === "reset-totp") {
@@ -275,7 +289,11 @@
           title: `Nuovo TOTP per @${user.username}`,
           username: user.username,
           totpSecret: data.totpSecret,
-          otpauthUri: data.otpauthUri
+          otpauthUri: data.otpauthUri,
+          email: user.email,
+          emailSent: data.emailSent,
+          emailError: data.emailError,
+          emailCount: 1
         });
       });
     } else if (action === "toggle-active") {

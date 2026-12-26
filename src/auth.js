@@ -653,6 +653,139 @@ function generaTokenResetSicuro() {
   return bytesToHex(bytes);
 }
 
+function escapeHtmlEmail(testo) {
+  return String(testo || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+async function inviaEmailResend(env, { to, subject, html }) {
+  const apiKey = String(env.RESEND_API_KEY || "").trim();
+  const mailFrom = String(env.MAIL_FROM || "").trim();
+  if (!apiKey || !mailFrom) {
+    return { ok: false, error: "RESEND_API_KEY o MAIL_FROM non configurati." };
+  }
+  const dest = String(to || "").trim();
+  if (!dest) {
+    return { ok: false, error: "Indirizzo email destinatario mancante." };
+  }
+
+  try {
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        from: mailFrom,
+        to: [dest],
+        subject,
+        html
+      })
+    });
+    if (!res.ok) {
+      console.error("[admin-email] Resend HTTP error:", res.status);
+      return { ok: false, error: `Errore invio email (HTTP ${res.status}).` };
+    }
+    return { ok: true, error: null };
+  } catch (err) {
+    const msg = err?.message || "errore sconosciuto";
+    console.error("[admin-email] Errore invio Resend:", msg);
+    return { ok: false, error: "Errore di rete durante l'invio email." };
+  }
+}
+
+export async function inviaEmailPasswordProvvisoria(env, { email, username, displayName, tempPassword }) {
+  const nome = escapeHtmlEmail(displayName || username);
+  const user = escapeHtmlEmail(username);
+  const pass = escapeHtmlEmail(tempPassword);
+  const html = `<p>Ciao <strong>${nome}</strong> (<code>${user}</code>),</p>
+<p>Ecco la tua <strong>password provvisoria</strong> per accedere all'Area Riservata di <strong>Guardare al Futuro – Parghelia</strong>:</p>
+<p style="font-size:1.1rem; padding:10px 12px; background:#f3f5f9; border-radius:6px; display:inline-block;"><code>${pass}</code></p>
+<p>Al primo accesso ti verrà chiesto obbligatoriamente di cambiarla con una password personale (almeno 10 caratteri).</p>
+<p>Per motivi di sicurezza, il codice 2FA (TOTP) e le istruzioni di accesso sono inviati in email separate.</p>`;
+
+  const r = await inviaEmailResend(env, {
+    to: email,
+    subject: "Guardare al Futuro — Password provvisoria",
+    html
+  });
+  return { emailSent: r.ok, emailError: r.error };
+}
+
+export async function inviaEmailConfigurazioneTotp(env, { email, username, displayName, totpSecret }) {
+  const nome = escapeHtmlEmail(displayName || username);
+  const user = escapeHtmlEmail(username);
+  const secret = escapeHtmlEmail(totpSecret);
+  const html = `<p>Ciao <strong>${nome}</strong> (<code>${user}</code>),</p>
+<p>Ecco la tua <strong>chiave segreta 2FA (TOTP)</strong> per configurare l'autenticazione a due fattori dell'Area Riservata di <strong>Guardare al Futuro – Parghelia</strong>:</p>
+<p style="font-size:1.05rem; padding:10px 12px; background:#f3f5f9; border-radius:6px; display:inline-block;"><code>${secret}</code></p>
+<p><strong>Come configurarla in Google Authenticator (o altra app 2FA):</strong></p>
+<ol>
+  <li>Apri l'app di autenticazione e premi <strong>+</strong> (Aggiungi account).</li>
+  <li>Scegli <strong>Inserisci una chiave di configurazione</strong>.</li>
+  <li>Inserisci un nome (es. <em>Guardare al Futuro</em>), la chiave sopra indicata e tipo <strong>Basato sul tempo</strong>.</li>
+</ol>
+<p>Dopo il salvataggio, usa il codice a 6 cifre generato dall'app insieme alla tua password.</p>`;
+
+  const r = await inviaEmailResend(env, {
+    to: email,
+    subject: "Guardare al Futuro — Configurazione codice 2FA (TOTP)",
+    html
+  });
+  return { emailSent: r.ok, emailError: r.error };
+}
+
+export async function inviaEmailCredenzialiNuovoAdmin(env, { email, username, displayName, tempPassword, totpSecret, areaUrl }) {
+  const dest = String(email || "").trim();
+  if (!dest) {
+    return { emailSent: false, emailError: "Email destinatario mancante." };
+  }
+  const apiKey = String(env.RESEND_API_KEY || "").trim();
+  const mailFrom = String(env.MAIL_FROM || "").trim();
+  if (!apiKey || !mailFrom) {
+    console.error("[admin-email] RESEND_API_KEY o MAIL_FROM non configurati.");
+    return { emailSent: false, emailError: "RESEND_API_KEY o MAIL_FROM non configurati." };
+  }
+
+  const nome = escapeHtmlEmail(displayName || username);
+  const user = escapeHtmlEmail(username);
+  const urlSicuro = escapeHtmlEmail(areaUrl);
+
+  const htmlIstruzioni = `<p>Ciao <strong>${nome}</strong>,</p>
+<p>È stato creato il tuo account per l'Area Riservata di <strong>Guardare al Futuro – Parghelia</strong>.</p>
+<p><strong>Indirizzo Area Riservata:</strong> <a href="${urlSicuro}">${urlSicuro}</a><br>
+<strong>Username:</strong> <code>${user}</code></p>
+<p><strong>Guida rapida in 3 passi:</strong></p>
+<ol>
+  <li>Recupera la <strong>chiave segreta 2FA (TOTP)</strong> nell'email separata e aggiungila a Google Authenticator (o app equivalente).</li>
+  <li>Recupera la <strong>password provvisoria</strong> nell'altra email separata.</li>
+  <li>Accedi all'Area Riservata con username, password provvisoria e codice 6 cifre, poi imposta subito la tua password personale.</li>
+</ol>`;
+
+  const r1 = await inviaEmailResend(env, {
+    to: dest,
+    subject: "Guardare al Futuro — Istruzioni accesso Area Riservata",
+    html: htmlIstruzioni
+  });
+  const r2 = await inviaEmailPasswordProvvisoria(env, { email: dest, username, displayName, tempPassword });
+  const r3 = await inviaEmailConfigurazioneTotp(env, { email: dest, username, displayName, totpSecret });
+
+  const errori = [];
+  if (!r1.ok) errori.push(`Istruzioni: ${r1.error}`);
+  if (!r2.emailSent) errori.push(`Password: ${r2.emailError}`);
+  if (!r3.emailSent) errori.push(`2FA: ${r3.emailError}`);
+
+  if (errori.length > 0) {
+    return { emailSent: false, emailError: errori.join(" | ") };
+  }
+  return { emailSent: true, emailError: null };
+}
+
 async function inviaEmailResetResend(env, { to, username, resetLink }) {
   const apiKey = String(env.RESEND_API_KEY || "").trim();
   const mailFrom = String(env.MAIL_FROM || "").trim();

@@ -12,7 +12,10 @@ import {
   generaPasswordTemporanea,
   generaTotpSecretBase32,
   costruisciOtpauthUri,
-  validaEmailAdmin
+  validaEmailAdmin,
+  inviaEmailCredenzialiNuovoAdmin,
+  inviaEmailPasswordProvvisoria,
+  inviaEmailConfigurazioneTotp
 } from "./auth.js";
 import {
   LUOGHI_INIZIALI,
@@ -851,6 +854,22 @@ export async function handleAdminUsersPost(request, env) {
       permissions
     });
 
+    let emailSent = false;
+    let emailError = "Nessuna email associata.";
+    if (emailCheck.value) {
+      const areaUrl = `${new URL(request.url).origin}/areariservata/`;
+      const emailRes = await inviaEmailCredenzialiNuovoAdmin(env, {
+        email: emailCheck.value,
+        username,
+        displayName,
+        tempPassword,
+        totpSecret,
+        areaUrl
+      });
+      emailSent = emailRes.emailSent;
+      emailError = emailRes.emailError;
+    }
+
     return Response.json({
       ok: true,
       user: {
@@ -868,7 +887,9 @@ export async function handleAdminUsersPost(request, env) {
       },
       tempPassword,
       totpSecret,
-      otpauthUri
+      otpauthUri,
+      emailSent,
+      emailError
     }, { status: 201 });
   } catch (err) {
     console.error("[admin/users] Errore creazione:", err?.message || "errore sconosciuto");
@@ -900,7 +921,7 @@ export async function handleAdminUsersPatch(request, url, env) {
 
   try {
     const target = await env.DB.prepare(
-      "SELECT id, username, display_name, role, is_active FROM admin_users WHERE id = ? LIMIT 1"
+      "SELECT id, username, display_name, email, role, is_active FROM admin_users WHERE id = ? LIMIT 1"
     )
       .bind(userId)
       .first();
@@ -917,6 +938,7 @@ export async function handleAdminUsersPatch(request, url, env) {
     }
 
     const risposta = { ok: true };
+    let emailCorrente = target.email || "";
 
     if (typeof body.display_name === "string" && body.display_name.trim()) {
       const nuovoNome = body.display_name.trim().slice(0, 80);
@@ -933,6 +955,7 @@ export async function handleAdminUsersPatch(request, url, env) {
       await env.DB.prepare("UPDATE admin_users SET email = ? WHERE id = ?")
         .bind(emailCheck.value, userId)
         .run();
+      emailCorrente = emailCheck.value || "";
       await registraAuditAdmin(env, auth.sessione.username, "user.update_email", target.username, {
         email: emailCheck.value || ""
       });
@@ -978,6 +1001,19 @@ export async function handleAdminUsersPatch(request, url, env) {
         .bind(passwordHash, userId)
         .run();
       risposta.tempPassword = tempPassword;
+      if (emailCorrente) {
+        const emailRes = await inviaEmailPasswordProvvisoria(env, {
+          email: emailCorrente,
+          username: target.username,
+          displayName: target.display_name,
+          tempPassword
+        });
+        risposta.emailSent = emailRes.emailSent;
+        risposta.emailError = emailRes.emailError;
+      } else {
+        risposta.emailSent = false;
+        risposta.emailError = "Nessuna email associata.";
+      }
       await registraAuditAdmin(env, auth.sessione.username, "user.reset_password", target.username, {});
     }
 
@@ -991,6 +1027,19 @@ export async function handleAdminUsersPatch(request, url, env) {
         .run();
       risposta.totpSecret = totpSecret;
       risposta.otpauthUri = otpauthUri;
+      if (emailCorrente) {
+        const emailRes = await inviaEmailConfigurazioneTotp(env, {
+          email: emailCorrente,
+          username: target.username,
+          displayName: target.display_name,
+          totpSecret
+        });
+        risposta.emailSent = emailRes.emailSent;
+        risposta.emailError = emailRes.emailError;
+      } else {
+        risposta.emailSent = false;
+        risposta.emailError = "Nessuna email associata.";
+      }
       await registraAuditAdmin(env, auth.sessione.username, "user.reset_totp", target.username, {});
     }
 
@@ -1017,7 +1066,7 @@ export async function handleAdminUsersDelete(request, url, env) {
 
   try {
     const target = await env.DB.prepare(
-      "SELECT id, username, display_name, role, is_active FROM admin_users WHERE id = ? LIMIT 1"
+      "SELECT id, username, display_name, email, role, is_active FROM admin_users WHERE id = ? LIMIT 1"
     )
       .bind(userId)
       .first();
