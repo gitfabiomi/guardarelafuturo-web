@@ -81,7 +81,8 @@ function aggiungiHeaderSicurezza(response, pathname, requestUrl) {
       "worker-src 'self'",
       "object-src 'none'",
       "base-uri 'self'",
-      "form-action 'self'"
+      "form-action 'self'",
+      "frame-ancestors 'self'"
     ].join("; ")
   );
   return res;

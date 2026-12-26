@@ -449,7 +449,7 @@ function redigiDatiPersonali(testo) {
     .replace(/^[ \t]*(?:mittente|da|a|destinatario|reply-to|message-id)\s*:.*$/gim, "")
     .replace(/^[ \t]*(?:posta\s+certificata|ricevuta\s+di\s+avvenuta\s+consegna|ricevuta\s+di\s+accettazione)\b.*$/gim, "")
     .replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, "[email rimossa]")
-    .replace(/\b[A-Z]{6}\d{2}[A-Z]\d{2}[A-Z]\d{3}[A-Z]\b/g, "[codice fiscale rimosso]")
+    .replace(/\b[A-Z]{6}\d{2}[A-Z]\d{2}[A-Z]\d{3}[A-Z]\b/gi, "[codice fiscale rimosso]")
     .replace(/(?:\+39[\s.-]?\d{2,4}[\s.-]?\d{5,8}|\b3\d{2}[\s.-]?\d{6,7}\b|\b0[1-9]\d{0,2}[\s.-]?\d{5,8}\b)/g, "[telefono rimosso]")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
@@ -1455,11 +1455,16 @@ export async function handleChatPost(request, env, ctx) {
     });
 
     const replyPulita = redigiDatiPersonali(reply);
+    const offTopicModello =
+      /non riguarda il comune di parghelia|non riguarda atti,\s*delibere|fuori tema|posso rispondere esclusivamente (?:su|a domande)|non posso rispondere a (?:questa domanda|domande)/i.test(
+        replyPulita
+      );
     salvaLogChatR2(env, ctx, {
       domanda: messaggioGrezzo,
       risposta: replyPulita,
       ms: Date.now() - t0,
-      mostraApprofondisci
+      mostraApprofondisci,
+      offTopic: offTopicModello
     });
     return Response.json({ ok: true, reply: replyPulita, mostraApprofondisci });
   } catch (err) {

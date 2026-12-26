@@ -671,7 +671,7 @@ async function inviaEmailResetResend(env, { to, username, resetLink }) {
         from: mailFrom,
         to: [to],
         subject: "Reimposta password – Area riservata Guardare al Futuro",
-        html: `<p>Ciao <strong>${username}</strong>,</p>
+        html: `<p>Ciao <strong>${String(username || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;")}</strong>,</p>
 <p>Hai richiesto di reimpostare la password per l'Area riservata di <strong>Guardare al Futuro – Parghelia</strong>.</p>
 <p><a href="${resetLink}">Clicca qui per impostare una nuova password</a> (link monouso valido per 30 minuti).</p>
 <p>Se non hai richiesto il reset, ignora questa email.</p>`
