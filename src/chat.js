@@ -455,6 +455,47 @@ function redigiDatiPersonali(testo) {
     .trim();
 }
 
+async function calcolaHashIpGiornaliero(giorno, ip) {
+  const bytes = new TextEncoder().encode(`${giorno}:${ip}`);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("")
+    .slice(0, 16);
+}
+
+async function verificaTettoGiornalieroIp(request, env, maxPerIp = 20) {
+  if (!env?.DB) return { ok: true, count: 0 };
+  const ip = String(request.headers.get("CF-Connecting-IP") || "").trim();
+  if (!ip) return { ok: true, count: 0 };
+
+  try {
+    const giorno = new Intl.DateTimeFormat("sv-SE", {
+      timeZone: "Europe/Rome"
+    }).format(new Date());
+
+    const ipHash = await calcolaHashIpGiornaliero(giorno, ip);
+
+    await env.DB.prepare(
+      "CREATE TABLE IF NOT EXISTS chat_daily_ip_usage (day TEXT NOT NULL, ip_hash TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, ip_hash))"
+    ).run();
+
+    const row = await env.DB.prepare(
+      `INSERT INTO chat_daily_ip_usage (day, ip_hash, count) VALUES (?, ?, 1)
+       ON CONFLICT(day, ip_hash) DO UPDATE SET count = count + 1
+       RETURNING count`
+    )
+      .bind(giorno, ipHash)
+      .first();
+
+    const count = Number(row?.count || 0);
+    return { ok: count <= maxPerIp, count };
+  } catch (err) {
+    console.error("[chat] Errore verifica tetto giornaliero IP:", err?.message || "errore sconosciuto");
+    return { ok: true, count: 0 };
+  }
+}
+
 async function verificaTettoGiornalieroChat(env, maxGiornaliero = 150) {
   if (!env?.DB) return { ok: true, count: 0 };
   try {
@@ -1366,6 +1407,26 @@ export async function handleChatPost(request, env, ctx) {
     const maxCharsOutput = isLista
       ? Math.min(750 + 380 * puntiElenco.length, 2600)
       : (isApprofondimento ? 1600 : 950);
+
+    const tettoIp = await verificaTettoGiornalieroIp(request, env, 20);
+    if (!tettoIp.ok) {
+      const errTettoIp =
+        "Hai raggiunto il limite giornaliero di domande disponibili da questa connessione. Il servizio riprenderà regolarmente domani: nel frattempo puoi consultare le sezioni del portale o le notizie pubblicate.";
+      salvaLogChatR2(env, ctx, {
+        domanda: messaggioGrezzo,
+        risposta: "Limite giornaliero per connessione raggiunto.",
+        ms: Date.now() - t0,
+        tettoRaggiunto: true
+      });
+      return Response.json(
+        {
+          ok: false,
+          errore: errTettoIp,
+          mostraApprofondisci: false
+        },
+        { status: 429 }
+      );
+    }
 
     const tetto = await verificaTettoGiornalieroChat(env, 150);
     if (!tetto.ok) {
