@@ -89,7 +89,10 @@
 
   function renderUsers(currentSuperAdmin) {
     el("superadmin-info").textContent = `Connesso come ${currentSuperAdmin.username} (${currentSuperAdmin.provider})`;
-    el("adm-conta").textContent = `(${usersCache.length})`;
+    const inAttesa = usersCache.filter((u) => !u.last_login_at).length;
+    el("adm-conta").textContent = inAttesa > 0
+      ? `(${usersCache.length} · In attesa: ${inAttesa})`
+      : `(${usersCache.length})`;
 
     if (!usersCache.length) {
       el("lista-admin-users").innerHTML = '<div class="vuoto">Nessun account amministratore locale creato su D1.</div>';
@@ -105,6 +108,7 @@
         <div>
           <strong>${esc(u.display_name)}</strong> <span class="meta-line">(@${esc(u.username)})</span>
           <span class="tag ${attivo ? "tag-vis" : "tag-nas"}">${attivo ? "Attivo" : "Sospeso"}</span>
+          ${!u.last_login_at ? '<span class="tag tag-warning">In attesa primo accesso</span>' : ""}
           <span class="tag">${u.totp_enabled ? "TOTP attivo" : "TOTP off"}</span>
           ${isSuper ? '<span class="tag tag-vis">Super Admin</span>' : ""}
           <div class="meta-line">${u.email ? `Email: ${esc(u.email)} · ` : ""}Ultimo accesso: ${esc(lastLogin)} · Creato: ${esc(Area.formatData(u.created_at))}</div>
@@ -164,7 +168,7 @@
       el("rbac-denied").classList.add("hidden");
       el("rbac-content").classList.remove("hidden");
       if (!el("adm-perm-matrix").children.length) {
-        renderMatrix("adm-perm-matrix", presets.solo_segnalazioni || ["dashboard.view"], "perm");
+        renderMatrix("adm-perm-matrix", ["dashboard.view", "segnalazioni.read"], "perm");
       }
       renderUsers(uData.currentSuperAdmin || { username: "superadmin", provider: "github" });
 
@@ -254,7 +258,7 @@
     el("adm-username").value = "";
     el("adm-display").value = "";
     el("adm-email").value = "";
-    renderMatrix("adm-perm-matrix", presets.solo_segnalazioni || ["dashboard.view"], "perm");
+    renderMatrix("adm-perm-matrix", ["dashboard.view", "segnalazioni.read"], "perm");
   });
 
   el("lista-admin-users").addEventListener("click", (e) => {

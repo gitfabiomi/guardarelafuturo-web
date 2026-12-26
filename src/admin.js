@@ -868,6 +868,13 @@ export async function handleAdminUsersPost(request, env) {
       });
       emailSent = emailRes.emailSent;
       emailError = emailRes.emailError;
+      await registraAuditAdmin(
+        env,
+        auth.sessione.username,
+        emailSent ? "user.email_sent" : "user.email_failed",
+        username,
+        { tipo: "credenziali_3_email", ...(emailError ? { error: emailError } : {}) }
+      );
     }
 
     return Response.json({
@@ -1010,6 +1017,13 @@ export async function handleAdminUsersPatch(request, url, env) {
         });
         risposta.emailSent = emailRes.emailSent;
         risposta.emailError = emailRes.emailError;
+        await registraAuditAdmin(
+          env,
+          auth.sessione.username,
+          emailRes.emailSent ? "user.email_sent" : "user.email_failed",
+          target.username,
+          { tipo: "reset_password", ...(emailRes.emailError ? { error: emailRes.emailError } : {}) }
+        );
       } else {
         risposta.emailSent = false;
         risposta.emailError = "Nessuna email associata.";
@@ -1036,6 +1050,13 @@ export async function handleAdminUsersPatch(request, url, env) {
         });
         risposta.emailSent = emailRes.emailSent;
         risposta.emailError = emailRes.emailError;
+        await registraAuditAdmin(
+          env,
+          auth.sessione.username,
+          emailRes.emailSent ? "user.email_sent" : "user.email_failed",
+          target.username,
+          { tipo: "reset_totp", ...(emailRes.emailError ? { error: emailRes.emailError } : {}) }
+        );
       } else {
         risposta.emailSent = false;
         risposta.emailError = "Nessuna email associata.";
