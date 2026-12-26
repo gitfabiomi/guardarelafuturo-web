@@ -1136,7 +1136,7 @@ Regole obbligatorie:
 }
 
 export async function handleAdminChatLogsGet(request, url, env) {
-  const auth = await requirePermission(request, env, "admins.manage");
+  const auth = await requirePermission(request, env, "chat.logs");
   if (!auth.ok) return auth.response;
 
   const defaultDay = new Intl.DateTimeFormat("sv-SE", {

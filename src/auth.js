@@ -16,6 +16,7 @@ export const PERMESSI_CATALOGO = [
   "albo.sync",
   "pec.read",
   "kb.manage",
+  "chat.logs",
   "admins.manage"
 ];
 
@@ -24,7 +25,7 @@ export const PERMESSI_ASSEGNABILI = PERMESSI_CATALOGO.filter((p) => p !== "admin
 export const PRESET_PERMESSI = {
   solo_segnalazioni: ["dashboard.view", "segnalazioni.read", "segnalazioni.write"],
   operatore_archivio: ["dashboard.view", "albo.read", "pec.read", "kb.manage"],
-  admin_completo: ["dashboard.view", "segnalazioni.read", "segnalazioni.write", "albo.read", "albo.sync", "pec.read", "kb.manage"]
+  admin_completo: ["dashboard.view", "segnalazioni.read", "segnalazioni.write", "albo.read", "albo.sync", "pec.read", "kb.manage", "chat.logs"]
 };
 
 const BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";

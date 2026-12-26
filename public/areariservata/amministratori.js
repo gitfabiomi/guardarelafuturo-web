@@ -14,6 +14,7 @@
     "albo.sync": "Albo Drive · sincronizzazione",
     "pec.read": "PEC / Legalmail · lettura",
     "kb.manage": "KB / Notizie / Luoghi · gestione",
+    "chat.logs": "Chat AI · lettura log",
     "admins.manage": "Amministratori (solo Super Admin)"
   };
 
