@@ -50,6 +50,8 @@
     if (emailSent === true) {
       const label = emailCount === 3 ? "3 email separate inviate" : "Email inviata";
       righe.push(`<div class="ai-note" style="margin-top:10px;"><strong>✅ ${label}</strong>${email ? ` a <code>${esc(email)}</code>` : ""}.</div>`);
+    } else if (emailError === "Nessuna email associata.") {
+      righe.push(`<div class="meta-line" style="margin-top:10px; padding:8px 10px; background:#f3f5f9; border-radius:6px;">ℹ️ Nessuna email associata: consegna manualmente queste credenziali.</div>`);
     } else if (emailError) {
       righe.push(`<div class="ai-note ai-note-bloccato" style="margin-top:10px;"><strong>⚠️ Email non inviata:</strong> ${esc(emailError)}</div>`);
     }
@@ -130,14 +132,28 @@
       el("lista-admin-audit").innerHTML = '<div class="vuoto">Nessun evento registrato.</div>';
       return;
     }
-    el("lista-admin-audit").innerHTML = logs.map((l) => `
+    el("lista-admin-audit").innerHTML = logs.map((l) => {
+      let extra = "";
+      if (l.action === "user.email_sent" || l.action === "user.email_failed") {
+        try {
+          const det = JSON.parse(l.details_json || "{}");
+          const parti = [];
+          if (det.tipo) parti.push(esc(det.tipo));
+          if (det.error) parti.push(esc(det.error));
+          if (parti.length) extra = ` · ${parti.join(" — ")}`;
+        } catch {
+          extra = "";
+        }
+      }
+      return `
       <div class="ev">
         <div class="ev-txt">
-          <strong>${esc(l.action)}</strong> ${l.target_username ? `→ <code>${esc(l.target_username)}</code>` : ""}
-          <small>${esc(l.actor)} · ${esc(Area.formatData(l.created_at))}</small>
+          <div style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"><strong>${esc(l.action)}</strong>${l.target_username ? ` → <code>${esc(l.target_username)}</code>` : ""}</div>
+          <small>${esc(l.actor)} · ${esc(Area.formatData(l.created_at))}${extra}</small>
         </div>
       </div>
-    `).join("");
+    `;
+    }).join("");
   }
 
   async function caricaTutto() {

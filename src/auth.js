@@ -676,6 +676,7 @@ async function inviaEmailResend(env, { to, subject, html }) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         redirect: "follow",
+        signal: AbortSignal.timeout(8000),
         body: JSON.stringify({
           token: webhookToken,
           to: dest,
@@ -709,6 +710,7 @@ async function inviaEmailResend(env, { to, subject, html }) {
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json"
       },
+      signal: AbortSignal.timeout(8000),
       body: JSON.stringify({
         from: mailFrom,
         to: [dest],
@@ -816,39 +818,19 @@ export async function inviaEmailCredenzialiNuovoAdmin(env, { email, username, di
 }
 
 async function inviaEmailResetResend(env, { to, username, resetLink }) {
-  const apiKey = String(env.RESEND_API_KEY || "").trim();
-  const mailFrom = String(env.MAIL_FROM || "").trim();
-  if (!apiKey || !mailFrom) {
-    console.error("[reset-email] RESEND_API_KEY o MAIL_FROM non configurati.");
-    return false;
-  }
-
-  try {
-    const res = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        from: mailFrom,
-        to: [to],
-        subject: "Reimposta password – Area riservata Guardare al Futuro",
-        html: `<p>Ciao <strong>${String(username || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;")}</strong>,</p>
+  const userEsc = escapeHtmlEmail(username);
+  const linkEsc = escapeHtmlEmail(resetLink);
+  const html = `<p>Ciao <strong>${userEsc}</strong>,</p>
 <p>Hai richiesto di reimpostare la password per l'Area riservata di <strong>Guardare al Futuro – Parghelia</strong>.</p>
-<p><a href="${resetLink}">Clicca qui per impostare una nuova password</a> (link monouso valido per 30 minuti).</p>
-<p>Se non hai richiesto il reset, ignora questa email.</p>`
-      })
-    });
-    if (!res.ok) {
-      console.error("[reset-email] Resend HTTP error:", res.status);
-      return false;
-    }
-    return true;
-  } catch (err) {
-    console.error("[reset-email] Errore invio Resend:", err?.message || "errore sconosciuto");
-    return false;
-  }
+<p><a href="${linkEsc}">Clicca qui per impostare una nuova password</a> (link monouso valido per 30 minuti).</p>
+<p>Se non hai richiesto il reset, ignora questa email.</p>`;
+
+  const r = await inviaEmailResend(env, {
+    to,
+    subject: "Reimposta password – Area riservata Guardare al Futuro",
+    html
+  });
+  return r.ok;
 }
 
 export async function handleChangePasswordPost(request, env) {
